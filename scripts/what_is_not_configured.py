@@ -153,6 +153,14 @@ FEATURES: dict[str, tuple[int, str, str]] = {
     'INTEL_INGEST_SECRET': (
         2, 'POST /api/intel/fires refuses every request, so no scheduler can run it',
         'the fire layer reads "no fetch recorded: is the scheduler set up?"'),
+    'CDSE_CLIENT_ID': (
+        2, 'satellite burn evidence cannot be requested',
+        'the SATELLITE BURN EVIDENCE button on an incident answers "not configured"; '
+        'nothing else changes'),
+    'CDSE_CLIENT_SECRET': (
+        2, 'satellite burn evidence cannot be requested',
+        'the SATELLITE BURN EVIDENCE button on an incident answers "not configured"; '
+        'nothing else changes'),
     'USSD_REPLY_FORMAT': (
         3, 'nothing — AT_TEXT is the default and is correct',
         'set it to JSON only if your gateway requires it'),

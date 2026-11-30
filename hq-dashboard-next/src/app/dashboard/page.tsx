@@ -14,6 +14,7 @@ import Analytics from '@/components/Analytics';
 import UninstallRequests from '@/components/UninstallRequests';
 import SimChannelEvents from '@/components/SimChannelEvents';
 import FireAdvisories from '@/components/FireAdvisories';
+import BurnScarEvidence from '@/components/BurnScarEvidence';
 import SafeZonesPanel from '@/components/SafeZonesPanel';
 import AgencyPortal from '@/components/AgencyPortal';
 import IncidentReplayPanel from '@/components/IncidentReplayPanel';
@@ -2642,6 +2643,19 @@ export default function DashboardPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Satellite burn evidence (intelligence layer, phase 2C). HQ
+                    only, from the same access model as the advisories tab:
+                    the route refuses anyone else, and a button that can only
+                    be refused is worse than none. */}
+                {consoleAccess(userRole).tabs.includes('advisories') && (
+                  <div style={{ marginTop: 12 }}>
+                    <BurnScarEvidence
+                      alertId={selectedReport.id}
+                      hasGps={Number.isFinite(Number(selectedReport.latitude ?? selectedReport.lat)) && (selectedReport.latitude ?? selectedReport.lat) != null}
+                    />
+                  </div>
+                )}
 
                 {/* Complete Forensic Timeline */}
                 <div style={{ marginTop: 12 }}>
