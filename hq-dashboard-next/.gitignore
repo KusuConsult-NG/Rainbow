@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# the FIRMS archive download cache (scripts/build-fire-baseline.ts)
+/.fire-history/
