@@ -252,6 +252,29 @@ select night_of, geo_lga, geo_ward, rule, fire_cells, headline
  order by night_of desc, fire_cells desc;
 ```
 
+### Satellite burn evidence (intelligence layer, phase 2C)
+
+On an incident with a GPS fix, HQ can press **REQUEST EVIDENCE** in the
+incident's detail panel. The console's server finds the clearest Sentinel-2
+image of a 3 km square around it before and after the incident, compares them
+with the burn index (dNBR), and records the burned area by severity and the
+three pictures (`burn_scar_evidence`, private bucket `intel-evidence`). Every
+picture is labelled with its capture date: they are days old, not live.
+
+It needs a free Copernicus Data Space account and an OAuth client:
+
+1. Register at <https://dataspace.copernicus.eu/>.
+2. In the Sentinel Hub dashboard
+   (<https://shapps.dataspace.copernicus.eu/dashboard/#/account/settings>),
+   **User Settings → OAuth clients → Create**. Copy the secret at once: it is
+   shown only once.
+3. Set on the console service: `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`.
+
+The free tier is 10,000 processing units and 10,000 requests a month; one
+request is a catalogue search and four small images. A repeat press within 10
+minutes returns the last result without asking again. Unset, the button
+answers "not configured" and nothing else changes.
+
 ### What Railway does not give us, that App Hosting did
 
 Firebase App Hosting can mark a secret **RUNTIME only**, so the service role key

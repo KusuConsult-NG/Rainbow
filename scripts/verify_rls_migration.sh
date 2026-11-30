@@ -2160,6 +2160,111 @@ printf '%s\n' "$ADV_OUT" | grep -q "ALL ADVISORY ASSERTIONS PASSED" || {
   printf '%s\n' "$ADV_OUT"
   echo "✗ the advisory probe did not reach its verdict"; exit 1; }
 
+# ── Burn-scar evidence ──────────────────────────────────────────────────────
+#
+# Written by the server, read by HQ only. Applied twice, then exercised: a
+# comparison must carry both its dates; HQ reads it; nobody signed in, HQ
+# included, can write, change or delete it; others read nothing.
+echo "▶ Applying 20261130100000_burn_scar_evidence.sql"
+psql_run "-f $PGROOT/20261130100000_burn_scar_evidence.sql" >/dev/null
+psql_run "-f $PGROOT/20261130100000_burn_scar_evidence.sql" >/dev/null
+
+cat > "$PGROOT/zz_burn_scar_probe.sql" <<'PROBE'
+BEGIN;
+SET client_min_messages TO NOTICE;
+DO $probe$
+DECLARE
+  hq UUID := gen_random_uuid();
+  responder UUID := gen_random_uuid();
+  incident UUID;
+  ev UUID;
+  seen INTEGER;
+  n INTEGER;
+  undated_refused BOOLEAN := false;
+  insert_refused BOOLEAN := false;
+  update_refused BOOLEAN := false;
+  delete_refused BOOLEAN := false;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (hq, 'burn-hq@probe.test'), (responder, 'burn-responder@probe.test');
+  UPDATE public.profiles SET role = 'STATE_COMMANDER', is_active = true WHERE id = hq;
+  UPDATE public.profiles SET role = 'RESPONDER', is_active = true WHERE id = responder;
+  INSERT INTO public.alerts (type, status, reported_by, latitude, longitude)
+  VALUES ('COMMUNITY ATTACK', 'PENDING', responder, 9.5, 9.0) RETURNING id INTO incident;
+
+  -- The server's write.
+  INSERT INTO public.burn_scar_evidence
+    (alert_id, requested_by, status, summary, before_at, after_at, burned_ha, clear_share)
+  VALUES (incident, hq, 'DONE', 'About 8 ha burned', '2026-03-05 10:00+00', '2026-03-20 10:00+00', 8, 0.9)
+  RETURNING id INTO ev;
+
+  BEGIN
+    INSERT INTO public.burn_scar_evidence (alert_id, status, summary, burned_ha)
+    VALUES (incident, 'DONE', 'no dates', 3);
+  EXCEPTION WHEN check_violation THEN undated_refused := true;
+  END;
+  IF NOT undated_refused THEN
+    RAISE EXCEPTION 'FAIL: a comparison without its two dates was recorded';
+  END IF;
+  RAISE NOTICE 'PASS: a comparison always carries both its dates';
+
+  -- HQ, in the production vocabulary, reads it and can change nothing.
+  PERFORM set_config('request.jwt.claim.sub', hq::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', hq::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.burn_scar_evidence;
+  BEGIN
+    INSERT INTO public.burn_scar_evidence (alert_id, status, summary) VALUES (incident, 'FAILED', 'planted');
+  EXCEPTION WHEN insufficient_privilege THEN insert_refused := true;
+  END;
+  BEGIN
+    UPDATE public.burn_scar_evidence SET burned_ha = 0 WHERE id = ev;
+  EXCEPTION WHEN insufficient_privilege THEN update_refused := true;
+  END;
+  BEGIN
+    DELETE FROM public.burn_scar_evidence WHERE id = ev;
+  EXCEPTION WHEN insufficient_privilege THEN delete_refused := true;
+  END;
+  RESET ROLE;
+  IF seen <> 1 THEN
+    RAISE EXCEPTION 'FAIL: HQ sees % evidence rows, expected 1', seen;
+  END IF;
+  RAISE NOTICE 'PASS: HQ (STATE_COMMANDER) reads the evidence';
+  IF NOT insert_refused OR NOT update_refused OR NOT delete_refused THEN
+    RAISE EXCEPTION 'FAIL: a signed-in account could write, change or delete evidence';
+  END IF;
+  RAISE NOTICE 'PASS: nobody signed in can write, change or delete evidence';
+
+  PERFORM set_config('request.jwt.claim.sub', responder::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', responder::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.burn_scar_evidence;
+  RESET ROLE;
+  IF seen <> 0 THEN
+    RAISE EXCEPTION 'FAIL: a responder reads % evidence row(s), even on their own incident', seen;
+  END IF;
+  RAISE NOTICE 'PASS: a responder does not read the evidence, even on an incident they reported';
+
+  DELETE FROM public.alerts WHERE id = incident;
+  SELECT count(*) INTO n FROM public.burn_scar_evidence WHERE alert_id = incident;
+  IF n <> 0 THEN
+    RAISE EXCEPTION 'FAIL: evidence outlived its incident';
+  END IF;
+  RAISE NOTICE 'PASS: evidence goes with its incident';
+  RAISE NOTICE 'ALL BURN-SCAR ASSERTIONS PASSED';
+END $probe$;
+ROLLBACK;
+PROBE
+chown postgres:postgres "$PGROOT/zz_burn_scar_probe.sql"
+BURN_OUT=$(psql_run "-f $PGROOT/zz_burn_scar_probe.sql" 2>&1) && BURN_RC=0 || BURN_RC=$?
+printf '%s\n' "$BURN_OUT" | grep -E "PASS:|FAIL:" | sed 's/^.*NOTICE:  /  /' || true
+if [ "$BURN_RC" -ne 0 ] || printf '%s\n' "$BURN_OUT" | grep -q "FAIL:"; then
+  printf '%s\n' "$BURN_OUT"
+  echo "✗ burn-scar assertions failed"; exit 1
+fi
+printf '%s\n' "$BURN_OUT" | grep -q "ALL BURN-SCAR ASSERTIONS PASSED" || {
+  printf '%s\n' "$BURN_OUT"
+  echo "✗ the burn-scar probe did not reach its verdict"; exit 1; }
+
 echo "▶ Asserting no policy in schema public reaches anon or public, by name"
 PR_OUT=$(psql_run "-f $PGROOT/policy_roles_behaviour_test.sql" 2>&1) && PR_RC=0 || PR_RC=$?
 echo "$PR_OUT" | grep -E "PASS|FAIL|ERROR" || true

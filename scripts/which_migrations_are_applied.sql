@@ -211,6 +211,7 @@ WITH expected(migration, kind, obj, want) AS (VALUES
   ('20261119000000_fires_from_space', 'table', 'intel_ingest_runs', true),
   ('20261130000000_fire_advisories', 'table', 'intel_advisories', true),
   ('20261130000000_fire_advisories', 'function', 'is_hq_desk', true),
+  ('20261130100000_burn_scar_evidence', 'table', 'burn_scar_evidence', true),
   ('phase1_foundation', 'table', 'safe_zones', true),
   ('phase1_foundation', 'table', 'uninstall_requests', true),
   ('phase1_foundation', 'table', 'app_config', true),

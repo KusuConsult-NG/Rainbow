@@ -171,5 +171,3 @@ GRANT SELECT ON public.intel_advisories TO authenticated;
 GRANT UPDATE (status, reviewed_by, reviewed_at, review_note) ON public.intel_advisories TO authenticated;
 GRANT ALL ON public.intel_advisories TO service_role;
 
-
-

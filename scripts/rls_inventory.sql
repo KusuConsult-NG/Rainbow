@@ -88,6 +88,7 @@ WITH known(policyname) AS (
     'app_config_read',
     'app_config_read_authenticated',
     'app_config_write_service_role',
+    'burn_scar_evidence_select_hq',
     'chat_insert',
     'chat_insert_as_self',
     'chat_insert_authenticated',

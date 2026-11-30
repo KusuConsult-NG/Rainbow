@@ -528,6 +528,14 @@ const intel_ingest_runs = [];
  * advisory step's runs stay empty (above), which is the honest case for a
  * fresh install: the board must say the check is not running, not "quiet".
  */
+/**
+ * Sentinel-2 burn evidence (phase 2C), written only by the server when HQ asks
+ * on an incident. Declared and empty: a request needs Copernicus, which the
+ * harness does not reach, and "not requested yet" is the state every incident
+ * starts in.
+ */
+const burn_scar_evidence = [];
+
 const intel_advisories = [
   {
     id: 'cccc3333-0000-4000-8000-00000000c001',
@@ -592,5 +600,6 @@ module.exports = {
     fire_detections,
     intel_ingest_runs,
     intel_advisories,
+    burn_scar_evidence,
   },
 };
