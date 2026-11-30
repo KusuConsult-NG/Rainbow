@@ -33,6 +33,16 @@ vi.mock('@/lib/supabase-server', () => ({
   }),
 }));
 
+// The advisory step has its own tests (lib/fire-advisory-run.test.ts); here
+// only that the route runs it, and reports it, after the fetch.
+const advisoryCalls: unknown[] = [];
+vi.mock('@/lib/fire-advisory-run', () => ({
+  raiseFireAdvisories: async (...args: unknown[]) => {
+    advisoryCalls.push(args);
+    return { ok: false, raised: 0, added: 0, problem: 'no fire baseline yet' };
+  },
+}));
+
 const HEADER = 'latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight';
 const wase = wardCentroids.find((w) => w.lga === 'WASE')!;
 const csv = (...rows: string[]) => [HEADER, ...rows].join('\n');
@@ -150,5 +160,28 @@ describe('failures are said, never quiet', () => {
     expect(body).not.toContain(KEY);
     expect(JSON.stringify(runs)).not.toContain(KEY);
     expect(JSON.stringify(runs)).toContain('[MAP_KEY]');
+  });
+});
+
+describe('the advisory step', () => {
+  it('runs after the fetch and is reported beside it, without changing the fetch’s status', async () => {
+    advisoryCalls.length = 0;
+    answers.VIIRS_NOAA20_NRT = { status: 200, body: csv(IN_PLATEAU) };
+    const res = await run();
+    expect(res.status).toBe(200);
+    expect(advisoryCalls).toHaveLength(1);
+    expect((await res.json()).advisories).toEqual({
+      ok: false,
+      raised: 0,
+      added: 0,
+      problem: 'no fire baseline yet',
+    });
+  });
+
+  it('still runs when a satellite failed: it judges everything recorded so far', async () => {
+    advisoryCalls.length = 0;
+    answers.VIIRS_SNPP_NRT = { status: 500, body: 'down' };
+    expect((await run()).status).toBe(502);
+    expect(advisoryCalls).toHaveLength(1);
   });
 });

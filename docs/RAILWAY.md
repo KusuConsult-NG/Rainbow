@@ -223,6 +223,35 @@ Most detections are dry-season farm burning: about 2,000 in one November week
 over a box around Plateau, 409 of them at night. A detection on its own raises
 nothing.
 
+#### Night-fire advisories (phase 2B)
+
+After each fetch the same call compares the last nights' fires in each ward
+with that ward's own history for the time of year, and raises an advisory to
+HQ (`intel_advisories`, the console's **Fire Advisories** tab) for a night fire
+in a ward that has had none at this time of year in the baseline's years, or
+far more than in its busiest year. No new variable or cron: it rides on the
+fire fetch.
+
+It needs the seasonal baseline, `hq-dashboard-next/src/data/fire-baseline.json`,
+built once with the FIRMS key (docs/FIRE_BASELINE.md) and committed. Until that
+file is deployed, every run is recorded as failed with the reason "no fire
+baseline yet", the Fire Advisories tab says the check is not running, and
+nothing is raised: with no history there is no "unusual", and guessing would
+bury HQ in farm fires. To check it:
+
+```sql
+-- The advisory step's runs. ok = false with "no fire baseline yet" until the
+-- baseline file is deployed.
+select ran_at, ok, seen, added, error
+  from intel_ingest_runs where feed = 'FIRE_ADVISORIES'
+ order by ran_at desc limit 10;
+
+-- Open advisories, newest night first.
+select night_of, geo_lga, geo_ward, rule, fire_cells, headline
+  from intel_advisories where status = 'NEW'
+ order by night_of desc, fire_cells desc;
+```
+
 ### What Railway does not give us, that App Hosting did
 
 Firebase App Hosting can mark a secret **RUNTIME only**, so the service role key

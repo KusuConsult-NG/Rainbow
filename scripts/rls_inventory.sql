@@ -104,6 +104,8 @@ WITH known(policyname) AS (
     'incident_media_upload',
     'incident_tracks_insert_own_open',
     'incident_tracks_select_with_incident',
+    'intel_advisories_review_hq',
+    'intel_advisories_select_hq',
     'intel_ingest_runs_select_staff',
     'profiles_delete_hq',
     'profiles_insert_own',
