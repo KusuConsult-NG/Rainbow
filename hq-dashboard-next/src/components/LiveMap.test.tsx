@@ -142,7 +142,7 @@ describe('LiveMap', () => {
     return container.querySelector('.leaflet-popup-content') as HTMLElement;
   }
 
-  it('names the reporter and shows the number to ring them on', async () => {
+  it('shows the number to ring the reporter on, and not their name', async () => {
     // The defect: LiveMap declared `reportedBy`/`reportedAt` — Firebase names
     // PostgREST never returns — and was given no profiles at all, so a marker
     // could not identify the person who raised the emergency.
@@ -160,7 +160,8 @@ describe('LiveMap', () => {
     await waitFor(() => expect(markerCount(container)).toBeGreaterThan(0), { timeout: 5000 });
 
     const popup = await openPopup(container);
-    expect(popup.textContent).toContain('Amina Dung');
+    expect(popup.textContent).toContain('CITIZEN');
+    expect(popup.textContent).not.toContain('Amina');
     expect(popup.textContent).toContain('+2348030001111');
     expect(popup.querySelector('a[href^="tel:"]')).not.toBeNull();
   });
@@ -340,7 +341,7 @@ describe('LiveMap', () => {
     // Profiles load in their own effect, which resolves after the first alerts.
     // With `usersMap` missing from the marker effect's dependencies the popup
     // was built once, before any profile existed, and the reporter stayed
-    // unnamed for the whole session.
+    // unresolved — no number to ring — for the whole session.
     const LiveMap = await load();
     const props = {
       alerts: [alert('a-1', 9.9167, 8.8917, { reported_by: REPORTER_ID })],
@@ -357,7 +358,9 @@ describe('LiveMap', () => {
     rerender(<LiveMap {...props} usersMap={{ [REPORTER_ID]: REPORTER }} />);
     await waitFor(() => {
       popup = container.querySelector('.leaflet-popup-content') as HTMLElement;
-      expect(popup.textContent).toContain('Amina Dung');
+      // The profile arrived: the lookup is resolved (a citizen, with a number), still without a name.
+      expect(popup.textContent).toContain('+2348030001111');
+      expect(popup.textContent).not.toContain('Amina');
     }, { timeout: 5000 });
   });
 
