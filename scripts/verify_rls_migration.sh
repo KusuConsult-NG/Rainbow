@@ -2007,6 +2007,159 @@ printf '%s\n' "$FIRE_OUT" | grep -q "ALL FIRE ASSERTIONS PASSED" || {
   printf '%s\n' "$FIRE_OUT"
   echo "✗ the fire probe did not reach its verdict"; exit 1; }
 
+# ── Night-fire advisories to HQ ─────────────────────────────────────────────
+#
+# Written by the server, read and reviewed by HQ only. Applied twice, then
+# exercised: one advisory per ward per night; HQ reads and reviews it in its
+# own name; HQ cannot rewrite what it says; nobody else reads it at all.
+echo "▶ Applying 20261130000000_fire_advisories.sql"
+psql_run "-f $PGROOT/20261130000000_fire_advisories.sql" >/dev/null
+psql_run "-f $PGROOT/20261130000000_fire_advisories.sql" >/dev/null
+
+cat > "$PGROOT/zz_advisories_probe.sql" <<'PROBE'
+BEGIN;
+SET client_min_messages TO NOTICE;
+DO $probe$
+DECLARE
+  hq UUID := gen_random_uuid();
+  hq2 UUID := gen_random_uuid();
+  responder UUID := gen_random_uuid();
+  citizen UUID := gen_random_uuid();
+  adv UUID;
+  seen INTEGER;
+  n INTEGER;
+  dup_refused BOOLEAN := false;
+  half_review_refused BOOLEAN := false;
+  rewrite_refused BOOLEAN := false;
+  impersonation_refused BOOLEAN := false;
+  insert_refused BOOLEAN := false;
+  delete_refused BOOLEAN := false;
+BEGIN
+  -- The server's write (this session is the superuser, as the service role is).
+  INSERT INTO public.intel_advisories
+    (kind, rule, geo_lga, geo_ward, night_of, fire_cells, first_seen_at, last_seen_at, latitude, longitude, headline)
+  VALUES ('UNUSUAL_NIGHT_FIRE', 'RARE', 'MANGU', 'GINDIRI  II', '2026-12-01', 3,
+          '2026-12-02 00:30+00', '2026-12-02 02:10+00', 9.51, 9.0, '3 night fire cells in GINDIRI  II (MANGU)')
+  RETURNING id INTO adv;
+
+  BEGIN
+    INSERT INTO public.intel_advisories
+      (kind, rule, geo_lga, geo_ward, night_of, fire_cells, first_seen_at, last_seen_at, latitude, longitude, headline)
+    VALUES ('UNUSUAL_NIGHT_FIRE', 'RARE', 'MANGU', 'GINDIRI  II', '2026-12-01', 1,
+            '2026-12-02 01:00+00', '2026-12-02 01:00+00', 9.5, 9.0, 'again');
+  EXCEPTION WHEN unique_violation THEN dup_refused := true;
+  END;
+  IF NOT dup_refused THEN
+    RAISE EXCEPTION 'FAIL: a second advisory for the same ward and night was raised';
+  END IF;
+  RAISE NOTICE 'PASS: one advisory per ward per night';
+
+  BEGIN
+    UPDATE public.intel_advisories SET status = 'ACKNOWLEDGED' WHERE id = adv;
+  EXCEPTION WHEN check_violation THEN half_review_refused := true;
+  END;
+  IF NOT half_review_refused THEN
+    RAISE EXCEPTION 'FAIL: an advisory was marked reviewed without who or when';
+  END IF;
+  RAISE NOTICE 'PASS: a review always names who and when';
+
+  INSERT INTO auth.users (id, email) VALUES
+    (hq, 'adv-hq@probe.test'), (hq2, 'adv-hq2@probe.test'),
+    (responder, 'adv-responder@probe.test'), (citizen, 'adv-citizen@probe.test');
+  UPDATE public.profiles SET role = 'HQ_COMMAND', is_active = true WHERE id IN (hq, hq2);
+  UPDATE public.profiles SET role = 'RESPONDER', is_active = true WHERE id = responder;
+  UPDATE public.profiles SET role = 'CITIZEN' WHERE id = citizen;
+
+  -- HQ reads it, reviews it in its own name, and can do nothing else.
+  PERFORM set_config('request.jwt.claim.sub', hq::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', hq::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.intel_advisories;
+  BEGIN
+    UPDATE public.intel_advisories SET headline = 'nothing happened' WHERE id = adv;
+  EXCEPTION WHEN insufficient_privilege THEN rewrite_refused := true;
+  END;
+  BEGIN
+    UPDATE public.intel_advisories
+       SET status = 'DISMISSED', reviewed_by = hq2, reviewed_at = now() WHERE id = adv;
+  EXCEPTION WHEN insufficient_privilege THEN impersonation_refused := true;
+  END;
+  BEGIN
+    INSERT INTO public.intel_advisories
+      (kind, rule, geo_lga, geo_ward, night_of, fire_cells, first_seen_at, last_seen_at, latitude, longitude, headline)
+    VALUES ('UNUSUAL_NIGHT_FIRE', 'RARE', 'WASE', 'BASHAR', '2026-12-01', 1, now(), now(), 9.6, 10.5, 'planted');
+  EXCEPTION WHEN insufficient_privilege THEN insert_refused := true;
+  END;
+  BEGIN
+    DELETE FROM public.intel_advisories WHERE id = adv;
+  EXCEPTION WHEN insufficient_privilege THEN delete_refused := true;
+  END;
+  UPDATE public.intel_advisories
+     SET status = 'ACKNOWLEDGED', reviewed_by = hq, reviewed_at = now(), review_note = 'Patrol sent'
+   WHERE id = adv;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RESET ROLE;
+  IF seen <> 1 THEN
+    RAISE EXCEPTION 'FAIL: HQ sees % advisories, expected the 1 raised', seen;
+  END IF;
+  RAISE NOTICE 'PASS: HQ reads the advisory';
+  IF NOT rewrite_refused THEN
+    RAISE EXCEPTION 'FAIL: HQ could rewrite what an advisory says';
+  END IF;
+  RAISE NOTICE 'PASS: what an advisory says cannot be edited from the console';
+  IF NOT impersonation_refused THEN
+    RAISE EXCEPTION 'FAIL: a review was recorded in another officer''s name';
+  END IF;
+  RAISE NOTICE 'PASS: a review is recorded only in the name of whoever is signed in';
+  IF NOT insert_refused OR NOT delete_refused THEN
+    RAISE EXCEPTION 'FAIL: a signed-in account could create or delete an advisory';
+  END IF;
+  RAISE NOTICE 'PASS: only the server raises advisories, and none is deleted from the console';
+  IF n <> 1 OR NOT EXISTS (
+    SELECT 1 FROM public.intel_advisories
+     WHERE id = adv AND status = 'ACKNOWLEDGED' AND reviewed_by = hq AND review_note = 'Patrol sent') THEN
+    RAISE EXCEPTION 'FAIL: HQ''s review did not land';
+  END IF;
+  RAISE NOTICE 'PASS: HQ acknowledges an advisory, with a note';
+
+  -- A responder and a citizen neither read nor review it.
+  PERFORM set_config('request.jwt.claim.sub', responder::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', responder::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.intel_advisories;
+  UPDATE public.intel_advisories
+     SET status = 'DISMISSED', reviewed_by = responder, reviewed_at = now() WHERE id = adv;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RESET ROLE;
+  IF seen <> 0 OR n <> 0 THEN
+    RAISE EXCEPTION 'FAIL: a responder read % and reviewed % advisory(ies)', seen, n;
+  END IF;
+  RAISE NOTICE 'PASS: a responder neither reads nor reviews advisories';
+
+  PERFORM set_config('request.jwt.claim.sub', citizen::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', citizen::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.intel_advisories;
+  RESET ROLE;
+  IF seen <> 0 THEN
+    RAISE EXCEPTION 'FAIL: a citizen reads % advisory(ies)', seen;
+  END IF;
+  RAISE NOTICE 'PASS: a citizen does not read advisories';
+  RAISE NOTICE 'ALL ADVISORY ASSERTIONS PASSED';
+END $probe$;
+ROLLBACK;
+PROBE
+chown postgres:postgres "$PGROOT/zz_advisories_probe.sql"
+ADV_OUT=$(psql_run "-f $PGROOT/zz_advisories_probe.sql" 2>&1) && ADV_RC=0 || ADV_RC=$?
+printf '%s\n' "$ADV_OUT" | grep -E "PASS:|FAIL:" | sed 's/^.*NOTICE:  /  /' || true
+if [ "$ADV_RC" -ne 0 ] || printf '%s\n' "$ADV_OUT" | grep -q "FAIL:"; then
+  printf '%s\n' "$ADV_OUT"
+  echo "✗ advisory assertions failed"; exit 1
+fi
+printf '%s\n' "$ADV_OUT" | grep -q "ALL ADVISORY ASSERTIONS PASSED" || {
+  printf '%s\n' "$ADV_OUT"
+  echo "✗ the advisory probe did not reach its verdict"; exit 1; }
+
 echo "▶ Asserting no policy in schema public reaches anon or public, by name"
 PR_OUT=$(psql_run "-f $PGROOT/policy_roles_behaviour_test.sql" 2>&1) && PR_RC=0 || PR_RC=$?
 echo "$PR_OUT" | grep -E "PASS|FAIL|ERROR" || true

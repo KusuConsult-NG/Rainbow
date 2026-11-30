@@ -520,6 +520,38 @@ const ussd_sessions = [];
 const fire_detections = [];
 const intel_ingest_runs = [];
 
+/**
+ * Advisories to HQ (intelligence layer, phase 2B), raised only by the server
+ * after a fire fetch. One open advisory, so the HQ board photographs a real
+ * card and its ACKNOWLEDGE / DISMISS controls are exercised; an open one has
+ * no age limit on the board, so the September date does not hide it. The
+ * advisory step's runs stay empty (above), which is the honest case for a
+ * fresh install: the board must say the check is not running, not "quiet".
+ */
+const intel_advisories = [
+  {
+    id: 'cccc3333-0000-4000-8000-00000000c001',
+    kind: 'UNUSUAL_NIGHT_FIRE',
+    rule: 'RARE',
+    geo_lga: 'MANGU',
+    geo_ward: 'MANGU HALLE',
+    night_of: '2026-09-25',
+    fire_cells: 3,
+    first_seen_at: '2026-09-26T00:24:00.000Z',
+    last_seen_at: '2026-09-26T01:58:00.000Z',
+    latitude: 9.5231,
+    longitude: 9.0012,
+    headline: '3 night fire cells in MANGU HALLE (MANGU) on the night of 25 Sep. In 2019–2025 this ward had no night fires at this time of year.',
+    evidence: { years: [2019, 2020, 2021, 2022, 2023, 2024, 2025], history: [0, 0, 0, 0, 0, 0, 0], years_with_night_fire: 0, busiest_year_nightly_avg: 0, week_of_year: 38 },
+    status: 'NEW',
+    reviewed_by: null,
+    reviewed_at: null,
+    review_note: null,
+    created_at: '2026-09-26T02:30:00.000Z',
+    updated_at: '2026-09-26T02:30:00.000Z',
+  },
+];
+
 module.exports = {
   DOMAIN,
   PASSWORD,
@@ -559,5 +591,6 @@ module.exports = {
     ussd_sessions,
     fire_detections,
     intel_ingest_runs,
+    intel_advisories,
   },
 };

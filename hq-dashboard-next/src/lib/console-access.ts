@@ -48,7 +48,10 @@ export type ConsoleTab =
   | 'uninstall'
   | 'agency'
   | 'sim'
-  | 'shelters';
+  | 'shelters'
+  // Advisories from the intelligence layer (unusual night fires). HQ only:
+  // the database lets nobody else read them (is_hq_desk()).
+  | 'advisories';
 
 // The agency vocabulary itself lives in `agencies.ts`, which owns it for the
 // whole console — the escalation menu, the portal, the liaison form and the
@@ -128,6 +131,7 @@ export function consoleAccess(
       tabs: [
         'map',
         'alerts',
+        'advisories',
         'history',
         // Statewide figures. The panel existed with no way to reach it.
         'analytics',

@@ -80,4 +80,12 @@ The unit is the **fire cell-day**: one grid cell of about 440 m that had at leas
 - **Low-confidence detections are left out.** The corroboration rule leaves them out too, so the history and the live feed are counted the same way.
 - **Placement:** each cell-day is placed in an LGA by the boundary polygons, then in the nearest ward of that LGA. That is the same rule used for incidents (`lib/fire-place.ts`).
 
-`lib/fire-baseline.ts` is the code, and its tests pin these rules. The advisory rules that read the baseline come next.
+`lib/fire-baseline.ts` is the code, and its tests pin these rules.
+
+## What it switches on
+
+Once `fire-baseline.json` is committed and deployed, the fire fetch every 30 minutes starts raising **night-fire advisories** to HQ (`lib/fire-advisory.ts`; the console's Fire Advisories tab). A ward's night fires are compared with its own night fires in the same weeks of each baseline year:
+- **No night fires here before:** the ward had night fires in those weeks in at most 1 of the years. Any night fire there now raises an advisory.
+- **Far above its busiest year:** at least 3 fire cells in one night, and at least 3 times the busiest year's average night for those weeks.
+
+Day fires never raise one. HQ acknowledges or dismisses each advisory, with a note. Until the file is deployed, the tab says the check is not running, and nothing is raised.

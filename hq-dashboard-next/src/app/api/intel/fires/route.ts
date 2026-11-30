@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { raiseFireAdvisories } from '@/lib/fire-advisory-run';
+import { loadFireBaseline } from '@/lib/fire-baseline-store';
 import { PLATEAU_BBOX, placeInPlateau } from '@/lib/fire-place';
 import { FIRMS_SOURCES, firmsAreaUrl, parseFirmsCsv, redactKey, type FireDetection } from '@/lib/fires';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
@@ -11,7 +13,9 @@ import { getSupabaseAdmin } from '@/lib/supabase-server';
  * inside Plateau's LGA polygons, places each in an LGA and ward, and writes
  * them to `fire_detections` (migration 20261119000000). What a detection
  * means is decided elsewhere: near an open incident it is one more source in
- * the console's corroboration score.
+ * the console's corroboration score; and a night fire that does not fit its
+ * ward's seasonal baseline becomes an advisory to HQ, which this route raises
+ * after the fetch (lib/fire-advisory-run.ts, migration 20261130000000).
  *
  * ## Authorisation and keys
  *
@@ -114,8 +118,19 @@ export async function POST(request: Request) {
   const note = [...failures, ...(rejected > 0 ? [`${rejected} malformed row(s) skipped`] : [])].join('; ') || null;
   await record(ok, placed.length, added, note);
 
+  // Judged on everything recorded, this run's and earlier ones', so it runs
+  // even when a satellite failed. Its own success or failure is its own row
+  // (feed FIRE_ADVISORIES) and does not change this response's status, which
+  // is about the fetch.
+  let advisories;
+  try {
+    advisories = await raiseFireAdvisories(supabase, loadFireBaseline());
+  } catch (e) {
+    advisories = { ok: false, raised: 0, added: 0, problem: e instanceof Error ? e.message : String(e) };
+  }
+
   return NextResponse.json(
-    { ok, seen: placed.length, added, rejected, failures },
+    { ok, seen: placed.length, added, rejected, failures, advisories },
     { status: ok ? 200 : 502 },
   );
 }

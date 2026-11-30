@@ -79,6 +79,16 @@ describe('Operation Rainbow command', () => {
     expect(access.administration).toBe(true);
   });
 
+  it('only HQ gets the fire advisories, in either role vocabulary: the database lets nobody else read them', () => {
+    // intel_advisories is readable only through is_hq_desk(), which asks
+    // roles_for_tier('HQ'). A tab for anyone else would open onto a refusal.
+    expect(consoleAccess('HQ_COMMAND').tabs).toContain('advisories');
+    expect(consoleAccess('STATE_COMMANDER').tabs).toContain('advisories');
+    for (const role of ['LGA_COMMAND', 'LGA_COMMANDER', 'WARD_COMMAND', 'RESPONDER', 'POLICE_LIAISON', 'CITIZEN']) {
+      expect(consoleAccess(role).tabs).not.toContain('advisories');
+    }
+  });
+
   it('a sector commander keeps their operational screens but not administration', () => {
     const access = consoleAccess('LGA_COMMAND', { sector: 'Jos North' });
     expect(access.tabs).toContain('map');

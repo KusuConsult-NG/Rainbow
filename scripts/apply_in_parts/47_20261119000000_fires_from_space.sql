@@ -157,5 +157,3 @@ GRANT SELECT ON public.intel_ingest_runs TO authenticated;
 GRANT ALL ON public.fire_detections TO service_role;
 GRANT ALL ON public.intel_ingest_runs TO service_role;
 
-
-
