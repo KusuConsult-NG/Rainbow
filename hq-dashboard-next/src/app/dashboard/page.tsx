@@ -2251,7 +2251,7 @@ export default function DashboardPage() {
 
       {/* Post-Action Mission Report Modal */}
       {selectedReport && (() => {
-        const { name: reporterName, contact: reporterContact, type: reporterType } = resolveReporterDetails(selectedReport, usersMap);
+        const { label: reporterLabel, contact: reporterContact, type: reporterType } = resolveReporterDetails(selectedReport, usersMap);
 
         const isDuress = selectedReport.status === 'DURESS';
         const priorityColors: Record<string, string> = {
@@ -2565,10 +2565,10 @@ export default function DashboardPage() {
 
                 {/* Reporter & Resolution Profile Deck */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-                  {/* Reporter Profile */}
+                  {/* Reporter: a label and a number, never a name (lib/incident-dossier.ts) */}
                   <div style={{ padding: 20, background: 'var(--input-bg)', borderRadius: 20, border: '1px solid var(--border)' }}>
-                    <h4 style={{ fontSize: 9, fontWeight: 900, color: 'var(--primary)', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 12, fontFamily: "var(--font-outfit), sans-serif" }}>REPORTER PROFILE</h4>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-primary)' }}>{reporterName}</div>
+                    <h4 style={{ fontSize: 9, fontWeight: 900, color: 'var(--primary)', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 12, fontFamily: "var(--font-outfit), sans-serif" }}>REPORTER</h4>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-primary)' }}>{reporterLabel}</div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, fontWeight: 600 }}>{reporterContact}</div>
                     <div style={{ fontSize: 8, color: 'var(--text-dim)', marginTop: 8, fontWeight: 900, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                       SOURCE: {reporterType}
@@ -3092,7 +3092,7 @@ Respond ONLY with a JSON object with this exact shape:
     );
   };
 
-  const { name: reporterName, contact: reporterContact, type: reporterType } = resolveReporterDetails(alert, usersMap);
+  const { label: reporterLabel, contact: reporterContact, type: reporterType } = resolveReporterDetails(alert, usersMap);
 
   const handleEscalate = async () => {
     setLoading(true);
@@ -3573,9 +3573,9 @@ Respond ONLY with a JSON object with this exact shape:
           )}
         </div>
         <div style={{ paddingLeft: 4 }}>
-          <span style={{ fontSize: 9, fontWeight: 900, color: 'var(--primary)', letterSpacing: 1.5, display: 'block', marginBottom: 6, fontFamily: "var(--font-outfit), sans-serif" }}>REPORTER MAIN PROFILE</span>
+          <span style={{ fontSize: 9, fontWeight: 900, color: 'var(--primary)', letterSpacing: 1.5, display: 'block', marginBottom: 6, fontFamily: "var(--font-outfit), sans-serif" }}>REPORTER</span>
           <div style={{ fontSize: 11, fontWeight: 850, color: 'var(--text-primary)', textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {reporterName}
+            {reporterLabel}
           </div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {reporterContact}

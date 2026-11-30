@@ -465,10 +465,16 @@ async function chooseTactical(page, triggerText, optionText) {
   );
 
   if (popupText) {
+    // A report reaches HQ as a place and a phone number: the card says who
+    // KIND of reporter it was and never their name (lib/incident-dossier.ts).
+    // The seeded reporter is the fixture citizen, whose profile carries a name,
+    // so this fails if a name is ever put back on the card.
     check(
-      'the card names the reporter',
-      /amina bello/i.test(popupText),
-      popupText.split('\n').find((l) => /amina/i.test(l))?.trim() || '(reporter absent)',
+      'the card says a citizen reported it, and does not name them',
+      /\bCITIZEN\b/.test(popupText) && !/amina|bello/i.test(popupText),
+      /amina|bello/i.test(popupText)
+        ? `name shown: ${popupText.split('\n').find((l) => /amina|bello/i.test(l))?.trim()}`
+        : popupText.split('\n').find((l) => /\bCITIZEN\b/.test(l))?.trim() || '(no reporter line)',
     );
     check(
       'the card gives HQ a number to ring the reporter on',

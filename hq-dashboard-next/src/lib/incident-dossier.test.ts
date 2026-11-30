@@ -98,18 +98,35 @@ describe('the popup does not execute what a reporter writes', () => {
 });
 
 describe('resolveReporterDetails', () => {
-  it('names the reporter and gives HQ the number to ring', () => {
+  it('gives HQ the number to ring, and never the citizen’s name', () => {
+    // A report reaches HQ as a place and a phone number; the name is not
+    // needed to send help, and partner agencies read these screens too.
     const r = resolveReporterDetails(alert({ reported_by: 'c1' }), { c1: CITIZEN });
-    expect(r.name).toBe('Amina Dung');
+    expect(r.label).toBe('CITIZEN');
+    expect(JSON.stringify(r)).not.toContain('Amina');
     expect(r.contact).toBe('+2348030001111');
     expect(r.type).toBe('Citizen mobile app');
     expect(r.identified).toBe(true);
   });
 
-  it('carries an officer’s badge and calls them a responder', () => {
+  it('identifies an officer by badge, not by name', () => {
     const r = resolveReporterDetails(alert({ reported_by: 'o1' }), { o1: OFFICER });
+    expect(r.label).toBe('OFFICER OPSH-114');
+    expect(JSON.stringify(r)).not.toContain('Bature');
     expect(r.badge).toBe('OPSH-114');
     expect(r.type).toBe('Field tactical responder');
+  });
+
+  it('does not repeat a free-text reporter id, which may itself be a name', () => {
+    const r = resolveReporterDetails(alert({ reported_by: 'Amina Dung' }), {});
+    expect(r.label).toBe('CITIZEN');
+    expect(JSON.stringify(r)).not.toContain('Amina');
+  });
+
+  it('calls an email-style id a staff account and keeps the address to reach them', () => {
+    const r = resolveReporterDetails(alert({ reported_by: 'bature@operationrainbow.test' }), {});
+    expect(r.label).toBe('STAFF ACCOUNT');
+    expect(r.contact).toBe('bature@operationrainbow.test');
   });
 
   it('distinguishes an ANONYMOUS report from an unknown one', () => {
@@ -118,11 +135,11 @@ describe('resolveReporterDetails', () => {
     // a name the server deliberately never kept.
     const anon = resolveReporterDetails(alert({ reported_by: undefined, arrived_via: 'SMS' }), {});
     expect(anon.anonymous).toBe(true);
-    expect(anon.name).toContain('ANONYMOUS');
+    expect(anon.label).toContain('ANONYMOUS');
 
     const blank = resolveReporterDetails(alert({ reported_by: undefined }), {});
     expect(blank.anonymous).toBe(false);
-    expect(blank.name).toBe('NO REPORTER RECORDED');
+    expect(blank.label).toBe('NO REPORTER RECORDED');
   });
 
   it('says the profile was not loaded rather than inventing a citizen', () => {
@@ -132,8 +149,8 @@ describe('resolveReporterDetails', () => {
     // lookup that failed.
     const r = resolveReporterDetails(alert({ reported_by: 'deadbeef-0000-0000-0000-000000000000' }), {});
     expect(r.identified).toBe(false);
-    expect(r.name).toContain('UNIDENTIFIED');
-    expect(r.name).toContain('deadbeef');
+    expect(r.label).toContain('UNIDENTIFIED');
+    expect(r.label).toContain('deadbeef');
   });
 
   it('falls back to an email when there is no phone', () => {
@@ -378,7 +395,8 @@ describe('incidentDetailRows', () => {
     ]) {
       expect(labels).toContain(expected);
     }
-    expect(valueOf(rows, 'REPORTER')).toBe('Amina Dung');
+    expect(valueOf(rows, 'REPORTER')).toBe('CITIZEN');
+    expect(JSON.stringify(rows)).not.toContain('Amina');
     expect(valueOf(rows, 'CONTACT')).toBe('+2348030001111');
     expect(valueOf(rows, 'ASSIGNED TO')).toContain('OPSH-114');
     expect(valueOf(rows, 'LOCATION')).toBe('Jos North › Naraguta A › PU 012');
@@ -447,14 +465,15 @@ describe('incidentRef', () => {
 });
 
 describe('incidentPopupHtml, as a whole', () => {
-  it('shows the reporter, the status and the time on one card', () => {
+  it('shows the reporter’s number (never their name), the status and the time on one card', () => {
     const a = alert({ reported_by: 'c1', status: 'PENDING', acknowledged_at: null });
     const html = incidentPopupHtml(a, {
       reporter: resolveReporterDetails(a, { c1: CITIZEN }),
       usersMap: { c1: CITIZEN },
       now: NOW,
     });
-    expect(html).toContain('Amina Dung');
+    expect(html).not.toContain('Amina');
+    expect(html).toContain('CITIZEN');
     expect(html).toContain('+2348030001111');
     expect(html).toContain('AWAITING DISPATCH');
     expect(html).toContain('15m ago');

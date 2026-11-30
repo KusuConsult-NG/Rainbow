@@ -73,8 +73,18 @@ export function escapeHtml(value: unknown): string {
 // ── Reporter identity ───────────────────────────────────────────────────────
 
 export interface Reporter {
-  /** Display name, or an honest statement that there is none. */
-  name: string;
+  /**
+   * Who reported, WITHOUT a personal name: "CITIZEN", an officer's badge, or an
+   * honest statement that the reporter is unknown or anonymous.
+   *
+   * A report reaches HQ as a place and a phone number. The citizen's name is
+   * not needed to send help or to ring them back, and on a screen that partner
+   * agencies also read it only widens who learns who reported whom. So no
+   * name is shown on any incident surface: the card, the detail panel, the
+   * map popup. Staff are identified by badge, which is what accountability
+   * needs. (Called `name` until it stopped holding one.)
+   */
+  label: string;
   /** Phone or email HQ can reach them on, or an honest statement that there is none. */
   contact: string;
   /** What kind of reporter: citizen, responder, HQ. */
@@ -133,7 +143,7 @@ export function resolveReporterDetails(
     const viaOffline = !!alert.arrived_via;
     return viaOffline
       ? {
-          name: 'ANONYMOUS REPORT',
+          label: 'ANONYMOUS REPORT',
           contact: 'Withheld at the reporter’s request',
           type: 'Anonymous — identity not recorded by design',
           badge: null,
@@ -142,7 +152,7 @@ export function resolveReporterDetails(
           anonymous: true,
         }
       : {
-          name: 'NO REPORTER RECORDED',
+          label: 'NO REPORTER RECORDED',
           contact: 'No contact on this report',
           type: 'Unattributed report',
           badge: null,
@@ -152,7 +162,7 @@ export function resolveReporterDetails(
         };
   }
 
-  let name = 'UNIDENTIFIED REPORTER';
+  let label = 'UNIDENTIFIED REPORTER';
   let contact = 'No contact on file';
   let type = 'Citizen mobile app';
 
@@ -168,24 +178,10 @@ export function resolveReporterDetails(
     contact = reporterId;
   }
 
-  // 2. Name.
-  if (profile?.full_name || profile?.name || profile?.displayName) {
-    name = profile.full_name || profile.name || profile.displayName;
-  } else if (reporterId.includes('@')) {
-    name = `Officer ${reporterId.split('@')[0].toUpperCase()}`;
-    if (!alertPhone && !profile?.phone) contact = reporterId;
-  } else if (reporterId && !/^[0-9a-fA-F-]{24,}$/.test(reporterId) && !isDiallable(reporterId)) {
-    // Not a uuid and not a number, so it is already a human-readable label.
-    name = reporterId;
-  } else if (reporterId && !profile) {
-    // A uuid with no matching profile. Say exactly that, and show the uuid, so
-    // the operator can look it up rather than assume the report is anonymous.
-    name = `UNIDENTIFIED — profile ${reporterId.slice(0, 8)} not loaded`;
-  }
-
-  // 3. Kind of reporter.
-  if (profile?.role) {
-    const role = String(profile.role).toUpperCase();
+  // 2. Kind of reporter, from the profile's role.
+  const role = profile?.role ? String(profile.role).toUpperCase() : '';
+  const staff = role.startsWith('HQ') || role === 'ADMIN' || role === 'RESPONDER' || role === 'AGENT';
+  if (role) {
     type =
       role.startsWith('HQ') || role === 'ADMIN'
         ? 'HQ command staff'
@@ -194,8 +190,25 @@ export function resolveReporterDetails(
           : 'Citizen mobile app';
   }
 
+  // 3. The label. Never a person's name, whatever the profile holds.
+  if (profile) {
+    label = staff ? (profile.badge_number ? `OFFICER ${profile.badge_number}` : 'STAFF ACCOUNT') : 'CITIZEN';
+  } else if (reporterId.includes('@')) {
+    // An email-style id is a staff account; the address stays as the contact.
+    label = 'STAFF ACCOUNT';
+    if (!alertPhone) contact = reporterId;
+  } else if (reporterId && /^[0-9a-fA-F-]{24,}$/.test(reporterId)) {
+    // A uuid with no matching profile. Say exactly that, and show the uuid, so
+    // the operator can look it up rather than assume the report is anonymous.
+    label = `UNIDENTIFIED — profile ${reporterId.slice(0, 8)} not loaded`;
+  } else if (reporterId || alertPhone) {
+    // A number, or a free-text label from an older writer: a citizen, and the
+    // text is not repeated, because it may be a name.
+    label = 'CITIZEN';
+  }
+
   return {
-    name,
+    label,
     contact,
     type,
     badge: profile?.badge_number || null,
@@ -527,7 +540,7 @@ export function incidentDetailRows(
 
   rows.push({
     label: 'REPORTER',
-    value: reporter.badge ? `${reporter.name} · ${reporter.badge}` : reporter.name,
+    value: reporter.label,
     tone: reporter.identified ? 'normal' : 'warn',
   });
   rows.push({
