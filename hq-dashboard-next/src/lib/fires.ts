@@ -22,10 +22,19 @@
 export const FIRMS_SOURCES = ['VIIRS_SNPP_NRT', 'VIIRS_NOAA20_NRT', 'VIIRS_NOAA21_NRT'] as const;
 export type FirmsSource = (typeof FIRMS_SOURCES)[number];
 
+/**
+ * The archive ("standard processing") products of the same instruments: the
+ * same detections, reprocessed, months later. Only the seasonal baseline reads
+ * them (scripts/build-fire-baseline.ts); the live fetch never does.
+ */
+export const FIRMS_ARCHIVE_SOURCES = ['VIIRS_SNPP_SP', 'VIIRS_NOAA20_SP', 'VIIRS_NOAA21_SP'] as const;
+export type FirmsArchiveSource = (typeof FIRMS_ARCHIVE_SOURCES)[number];
+export type AnyFirmsSource = FirmsSource | FirmsArchiveSource;
+
 export type FireConfidence = 'low' | 'nominal' | 'high';
 
 export interface FireDetection {
-  source: FirmsSource;
+  source: AnyFirmsSource;
   satellite: string;
   latitude: number;
   longitude: number;
@@ -40,8 +49,17 @@ export interface FireDetection {
  * The FIRMS area API URL. The key is in the PATH, so this string must never
  * be logged or stored: see `redactKey`.
  */
-export function firmsAreaUrl(key: string, source: FirmsSource, bbox: readonly number[], days = 1): string {
-  return `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(key)}/${source}/${bbox.join(',')}/${days}`;
+export function firmsAreaUrl(
+  key: string,
+  source: AnyFirmsSource,
+  bbox: readonly number[],
+  days = 1,
+  /** YYYY-MM-DD: the FIRST day returned (FIRMS answers DATE .. DATE + days - 1). Omitted: the latest days. */
+  from?: string,
+  base = 'https://firms.modaps.eosdis.nasa.gov',
+): string {
+  const url = `${base}/api/area/csv/${encodeURIComponent(key)}/${source}/${bbox.join(',')}/${days}`;
+  return from ? `${url}/${from}` : url;
 }
 
 /** Any text with the key replaced, for errors that may quote a URL. */
@@ -75,7 +93,7 @@ export interface ParseResult {
  * shift the rest. A response that is not CSV at all (FIRMS answers an invalid
  * key with a sentence) throws, rather than reading as "no fires".
  */
-export function parseFirmsCsv(text: string, source: FirmsSource): ParseResult {
+export function parseFirmsCsv(text: string, source: AnyFirmsSource): ParseResult {
   const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
   if (lines.length === 0) throw new Error('FIRMS returned an empty response');
   const header = lines[0].split(',').map((h) => h.trim().toLowerCase());

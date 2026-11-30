@@ -70,6 +70,12 @@ describe('the FIRMS URL and its key', () => {
     );
   });
 
+  it('asks the archive for a window that starts on a given day', () => {
+    expect(firmsAreaUrl('abc123', 'VIIRS_SNPP_SP', [8.5, 8.3, 10.7, 10.4], 5, '2024-01-06')).toBe(
+      'https://firms.modaps.eosdis.nasa.gov/api/area/csv/abc123/VIIRS_SNPP_SP/8.5,8.3,10.7,10.4/5/2024-01-06',
+    );
+  });
+
   it('redacts the key from anything that might be logged or stored', () => {
     expect(redactKey('fetch failed: https://x/api/area/csv/abc123/VIIRS', 'abc123')).toBe(
       'fetch failed: https://x/api/area/csv/[MAP_KEY]/VIIRS',
