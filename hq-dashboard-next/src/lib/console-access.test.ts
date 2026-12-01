@@ -79,6 +79,14 @@ describe('Operation Rainbow command', () => {
     expect(access.administration).toBe(true);
   });
 
+  it('only HQ manages partner-agency API keys', () => {
+    expect(consoleAccess('HQ_COMMAND').tabs).toContain('partners');
+    expect(consoleAccess('STATE_COMMANDER').tabs).toContain('partners');
+    for (const role of ['LGA_COMMAND', 'RESPONDER', 'POLICE_LIAISON', 'ARMY_LIAISON', 'CITIZEN']) {
+      expect(consoleAccess(role).tabs).not.toContain('partners');
+    }
+  });
+
   it('only HQ gets the fire advisories, in either role vocabulary: the database lets nobody else read them', () => {
     // intel_advisories is readable only through is_hq_desk(), which asks
     // roles_for_tier('HQ'). A tab for anyone else would open onto a refusal.

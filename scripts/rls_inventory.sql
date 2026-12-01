@@ -108,6 +108,8 @@ WITH known(policyname) AS (
     'intel_advisories_review_hq',
     'intel_advisories_select_hq',
     'intel_ingest_runs_select_staff',
+    'partner_api_keys_select_hq',
+    'partner_api_queries_select_hq',
     'profiles_delete_hq',
     'profiles_insert_own',
     'profiles_insert_self',

@@ -15,6 +15,7 @@ import UninstallRequests from '@/components/UninstallRequests';
 import SimChannelEvents from '@/components/SimChannelEvents';
 import FireAdvisories from '@/components/FireAdvisories';
 import BurnScarEvidence from '@/components/BurnScarEvidence';
+import PartnerAccess from '@/components/PartnerAccess';
 import SafeZonesPanel from '@/components/SafeZonesPanel';
 import AgencyPortal from '@/components/AgencyPortal';
 import IncidentReplayPanel from '@/components/IncidentReplayPanel';
@@ -32,7 +33,7 @@ import {
   ShieldAlert, Shield, Map as MapIcon, Users, Radio, Settings,
   LogOut, AlertTriangle, CheckCircle, ChevronUp, Phone,
   Loader2, Filter, Bell, Activity, Clock, Target, Edit3, Send,
-  Sun, Moon, X, Sparkles, MapPin, Menu, SignalZero, Flame,
+  Sun, Moon, X, Sparkles, MapPin, Menu, SignalZero, Flame, KeyRound,
 } from 'lucide-react';
 import type { Alert } from './types';
 import { clusterAlerts, filterAlerts, isGuardianAlert, isLiveIncident } from '@/lib/alert-display';
@@ -96,7 +97,7 @@ const fSel: React.CSSProperties = {
   fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font-inter),sans-serif',
 };
 
-type Tab = 'map' | 'alerts' | 'history' | 'analytics' | 'broadcast' | 'admin' | 'settings' | 'audit' | 'uninstall' | 'agency' | 'sim' | 'shelters' | 'advisories';
+type Tab = 'map' | 'alerts' | 'history' | 'analytics' | 'broadcast' | 'admin' | 'settings' | 'audit' | 'uninstall' | 'agency' | 'sim' | 'shelters' | 'advisories' | 'partners';
 
 const formatAlertTimestamp = (alert: Alert | null | undefined, type: 'reported' | 'resolved' = 'reported'): string => {
   if (!alert) return '—';
@@ -1631,6 +1632,9 @@ export default function DashboardPage() {
                   onClick={() => setActiveTab('sim')}
                   badge={openSimEvents > 0 ? openSimEvents : undefined}
                 />
+                {access.tabs.includes('partners') && (
+                  <NavItem icon={<KeyRound size={18} />} label="Partner API" active={activeTab === 'partners'} onClick={() => setActiveTab('partners')} />
+                )}
               </>
             )}
           </nav>
@@ -1710,6 +1714,7 @@ export default function DashboardPage() {
                 {activeTab === 'agency' && 'Inter-Agency Command'}
                 {activeTab === 'sim' && 'Handset SMS Channel'}
                 {activeTab === 'advisories' && 'Intelligence Advisories'}
+                {activeTab === 'partners' && 'Partner Agency API'}
                 {activeTab === 'analytics' && 'Statewide Figures'}
               </h2>
             </div>
@@ -2276,6 +2281,7 @@ export default function DashboardPage() {
           {activeTab === 'uninstall' && <UninstallRequests />}
           {activeTab === 'sim' && <SimChannelEvents />}
           {activeTab === 'advisories' && <FireAdvisories onOpenCount={setOpenAdvisories} />}
+          {activeTab === 'partners' && <PartnerAccess />}
           {activeTab === 'shelters' && <SafeZonesPanel />}
           {activeTab === 'agency' && (
             <AgencyPortal

@@ -33,9 +33,9 @@ for a new project — staging, DR, or a second deployment — and as the record 
 each file does.
 
 41 migrations, in filename order. The fastest route is one paste of
-`scripts/apply_all_migrations.sql`, which contains all 50 in order and
+`scripts/apply_all_migrations.sql`, which contains all 51 in order and
 ends in a 34-row PASS/FAIL table; `scripts/apply_in_parts/` is the same SQL split
-into 51 numbered files for an editor that will not take 7,000 lines at once.
+into 52 numbered files for an editor that will not take 7,000 lines at once.
 
 These figures are written as DIGITS on purpose. They were "Thirty-one",
 "thirty-one" and "32" — stale by 8 of each — and
@@ -113,6 +113,7 @@ anon/public check learned to name the policy it objects to, which read
 | 48 | `20261130000000_fire_advisories.sql` | Adds `intel_advisories`, the intelligence layer's advisories to HQ, starting with unusual night fires (phase 2B). Written only by the server, after each fire fetch (`POST /api/intel/fires`, service role). Read by HQ only (`is_hq_desk()`, which asks `roles_for_tier('HQ')`, so both role vocabularies count), because the plan sends advisories to HQ, which reviews everything. HQ can change only the four review columns (status, reviewer, time, note), and the reviewer recorded must be the person signed in, so what an advisory says cannot be edited and nobody reviews in someone else's name. One advisory per ward per night. **Until it runs:** the fire fetch still records fires, but its advisory step fails and says so in `intel_ingest_runs` (feed `FIRE_ADVISORIES`), and the console's advisories panel reads as down. Idempotent. |
 | 49 | `20261130100000_burn_scar_evidence.sql` | Adds `burn_scar_evidence`, Sentinel-2 before/after burn evidence (dNBR) attached to an incident on HQ's request (intelligence layer, phase 2C), and the private storage bucket `intel-evidence` for its pictures. Written only by the server (`POST /api/intel/burn-scar`, which checks the caller is HQ). Read by HQ only (`is_hq_desk()`, from migration 48). The bucket has no storage policy at all: the server hands HQ short-lived signed links. Nobody edits or deletes evidence from the console. A comparison must carry both its dates. **Until it runs:** the console's SATELLITE BURN EVIDENCE button fails with the table missing; nothing else changes. Needs migration 48 first. Idempotent. |
 | 50 | `20261201000000_ward_check_ins.sql` | Adds the ward check-ins behind the "ward gone quiet" advisory (intelligence layer, phase 3). `check_in()` takes nothing from the phone. It counts the caller once per 15 minutes in the ward their profile is registered to. `ward_check_ins` keeps counts per ward and 15 minutes for 30 days, read by HQ only. `ward_check_in_once` keeps which account was counted, readable by nobody and purged after 2 hours (pg_cron every 15 minutes). No position is ever stored. Also widens `intel_advisories` to a second kind, `WARD_SILENCE`. **Until it runs:** the app's check-in call fails quietly, and the quiet-ward step records that it has no counts. Needs migration 48 first. Idempotent. |
+| 51 | `20261201100000_partner_api.sql` | Adds the partner-agency API (intelligence layer, phase 3). `partner_api_keys` keeps a hash of each key HQ issues to an agency's system; the hash column is readable by nobody signed in, HQ included. `partner_api_queries` logs every call, accepted or refused, for HQ, and is kept a year (pg_cron). `partner_incidents()` and `partner_ward_picture()` are the tier rule, callable by the server only. An agency gets the incidents handed to it, without who reported them, and counts per ward for the rest. It never gets a complaint against security personnel, not even as a count. **Until it runs:** the console's Partner API tab and `/api/partner/*` fail; nothing else changes. Needs migration 48 first. Idempotent. |
 
 Every one of them is proven on a real PostgreSQL by the `rls-migration` CI job
 before it reaches you.

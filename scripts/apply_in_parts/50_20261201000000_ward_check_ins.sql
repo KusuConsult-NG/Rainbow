@@ -216,5 +216,3 @@ COMMENT ON TABLE public.intel_advisories IS
   'Advisories to HQ raised by the intelligence layer: unusual night fires and '
   'wards gone quiet. Written by the server; read and reviewed by HQ only.';
 
-
-

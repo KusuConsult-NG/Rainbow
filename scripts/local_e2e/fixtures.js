@@ -544,6 +544,14 @@ const burn_scar_evidence = [];
 const ward_check_ins = [];
 const ward_check_in_once = [];
 
+/**
+ * The partner-agency API (phase 3): keys HQ issued, and every query made.
+ * Declared and empty: a fresh install has issued no key, and the console's
+ * Partner API tab must say so rather than photograph blank.
+ */
+const partner_api_keys = [];
+const partner_api_queries = [];
+
 const intel_advisories = [
   {
     id: 'cccc3333-0000-4000-8000-00000000c001',
@@ -611,5 +619,7 @@ module.exports = {
     burn_scar_evidence,
     ward_check_ins,
     ward_check_in_once,
+    partner_api_keys,
+    partner_api_queries,
   },
 };
