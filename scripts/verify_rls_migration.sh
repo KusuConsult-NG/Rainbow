@@ -2415,6 +2415,125 @@ printf '%s\n' "$CI_OUT" | grep -q "ALL CHECK-IN ASSERTIONS PASSED" || {
   printf '%s\n' "$CI_OUT"
   echo "✗ the check-in probe did not reach its verdict"; exit 1; }
 
+# ── The partner-agency API ──────────────────────────────────────────────────
+#
+# The tier rule lives in two functions only the server may call: an agency
+# gets the incidents handed to it, without who reported them, and counts for
+# the rest; never a complaint against security personnel, not even as a
+# count. Keys are kept as hashes nobody signed in can read. Applied twice.
+echo "▶ Applying 20261201100000_partner_api.sql"
+psql_run "-f $PGROOT/20261201100000_partner_api.sql" >/dev/null
+psql_run "-f $PGROOT/20261201100000_partner_api.sql" >/dev/null
+
+cat > "$PGROOT/zz_partner_api_probe.sql" <<'PROBE'
+BEGIN;
+SET client_min_messages TO NOTICE;
+DO $probe$
+DECLARE
+  hq UUID := gen_random_uuid();
+  citizen UUID := gen_random_uuid();
+  police_job UUID;
+  n INTEGER;
+  m INTEGER;
+  cats TEXT[];
+  exec_refused BOOLEAN := false;
+  hash_refused BOOLEAN := false;
+  write_refused BOOLEAN := false;
+  seen INTEGER;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (hq, 'pa-hq@probe.test'), (citizen, 'pa-citizen@probe.test');
+  UPDATE public.profiles SET role = 'HQ_COMMAND', is_active = true WHERE id = hq;
+  UPDATE public.profiles SET role = 'CITIZEN' WHERE id = citizen;
+
+  INSERT INTO public.alerts (type, status, reported_by, latitude, longitude, geo_lga, geo_ward, escalated_to_agency)
+  VALUES ('COMMUNITY ATTACK - Gunmen', 'PENDING', citizen, 9.5, 9.0, 'MANGU', 'GINDIRI  II', 'police')
+  RETURNING id INTO police_job;
+  INSERT INTO public.alerts (type, status, reported_by, latitude, longitude, geo_lga, geo_ward, escalated_to_agency) VALUES
+    ('KIDNAP - Abduction', 'PENDING', citizen, 9.6, 9.1, 'MANGU', 'GINDIRI  II', 'ARMY'),
+    ('POLICE BRUTALITY - Extortion', 'PENDING', citizen, 9.5, 9.0, 'MANGU', 'GINDIRI  II', 'POLICE'),
+    ('FIRE', 'RESOLVED', citizen, 9.5, 9.0, 'MANGU', 'GINDIRI  II', NULL);
+
+  -- The server's reads.
+  SELECT count(*) INTO n FROM public.partner_incidents('POLICE', now() - INTERVAL '1 day');
+  IF n <> 1 OR NOT EXISTS (SELECT 1 FROM public.partner_incidents('POLICE', now() - INTERVAL '1 day') WHERE id = police_job) THEN
+    RAISE EXCEPTION 'FAIL: the Police got % incident(s), expected only the one handed to them', n;
+  END IF;
+  RAISE NOTICE 'PASS: an agency gets the incidents handed to it, and not another agency''s';
+  SELECT count(*) INTO n FROM public.partner_incidents('', now() - INTERVAL '1 day');
+  IF n <> 0 THEN
+    RAISE EXCEPTION 'FAIL: an empty agency got % incident(s)', n;
+  END IF;
+  RAISE NOTICE 'PASS: no agency, no incidents';
+  RAISE NOTICE 'PASS: a complaint against security personnel handed to the Police is not in their list';
+
+  SELECT open_incidents, categories INTO m, cats FROM public.partner_ward_picture(now() - INTERVAL '1 day')
+   WHERE geo_ward = 'GINDIRI  II';
+  IF m <> 2 OR 'POLICE BRUTALITY' = ANY (cats) THEN
+    RAISE EXCEPTION 'FAIL: the ward count is % with categories %; expected 2, without the complaint or the resolved fire', m, cats;
+  END IF;
+  RAISE NOTICE 'PASS: the ward counts leave out resolved incidents and every complaint against security personnel';
+
+  INSERT INTO public.partner_api_keys (agency, label, key_hash, key_prefix, created_by)
+  VALUES ('POLICE', 'CP office system', repeat('a', 64), 'rbw_pol', hq);
+  INSERT INTO public.partner_api_queries (agency, query, outcome, rows_out) VALUES ('POLICE', 'picture', 'OK', 3);
+
+  -- HQ reads the keys (not their hashes) and the log, and can do nothing else.
+  PERFORM set_config('request.jwt.claim.sub', hq::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', hq::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.partner_api_keys;
+  SELECT count(*) INTO n FROM public.partner_api_queries;
+  BEGIN
+    PERFORM key_hash FROM public.partner_api_keys;
+  EXCEPTION WHEN insufficient_privilege THEN hash_refused := true;
+  END;
+  BEGIN
+    PERFORM 1 FROM public.partner_incidents('POLICE', now() - INTERVAL '1 day');
+  EXCEPTION WHEN insufficient_privilege THEN exec_refused := true;
+  END;
+  BEGIN
+    INSERT INTO public.partner_api_keys (agency, label, key_hash, key_prefix) VALUES ('ARMY', 'x', repeat('b', 64), 'rbw_arm');
+  EXCEPTION WHEN insufficient_privilege THEN write_refused := true;
+  END;
+  RESET ROLE;
+  IF seen <> 1 OR n <> 1 THEN
+    RAISE EXCEPTION 'FAIL: HQ read % key(s) and % logged query(ies)', seen, n;
+  END IF;
+  RAISE NOTICE 'PASS: HQ reads the keys and every logged query';
+  IF NOT hash_refused THEN
+    RAISE EXCEPTION 'FAIL: a signed-in account could read a key hash';
+  END IF;
+  RAISE NOTICE 'PASS: nobody signed in reads a key hash, HQ included';
+  IF NOT exec_refused OR NOT write_refused THEN
+    RAISE EXCEPTION 'FAIL: a signed-in account could call the tier functions or write a key';
+  END IF;
+  RAISE NOTICE 'PASS: only the server calls the tier functions and issues keys';
+
+  PERFORM set_config('request.jwt.claim.sub', citizen::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', citizen::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.partner_api_keys;
+  SELECT count(*) INTO n FROM public.partner_api_queries;
+  RESET ROLE;
+  IF seen <> 0 OR n <> 0 THEN
+    RAISE EXCEPTION 'FAIL: a citizen read % key(s) and % query(ies)', seen, n;
+  END IF;
+  RAISE NOTICE 'PASS: a citizen reads neither the keys nor the log';
+  RAISE NOTICE 'ALL PARTNER API ASSERTIONS PASSED';
+END $probe$;
+ROLLBACK;
+PROBE
+chown postgres:postgres "$PGROOT/zz_partner_api_probe.sql"
+PA_OUT=$(psql_run "-f $PGROOT/zz_partner_api_probe.sql" 2>&1) && PA_RC=0 || PA_RC=$?
+printf '%s\n' "$PA_OUT" | grep -E "PASS:|FAIL:" | sed 's/^.*NOTICE:  /  /' || true
+if [ "$PA_RC" -ne 0 ] || printf '%s\n' "$PA_OUT" | grep -q "FAIL:"; then
+  printf '%s\n' "$PA_OUT"
+  echo "✗ partner API assertions failed"; exit 1
+fi
+printf '%s\n' "$PA_OUT" | grep -q "ALL PARTNER API ASSERTIONS PASSED" || {
+  printf '%s\n' "$PA_OUT"
+  echo "✗ the partner API probe did not reach its verdict"; exit 1; }
+
 echo "▶ Asserting no policy in schema public reaches anon or public, by name"
 PR_OUT=$(psql_run "-f $PGROOT/policy_roles_behaviour_test.sql" 2>&1) && PR_RC=0 || PR_RC=$?
 echo "$PR_OUT" | grep -E "PASS|FAIL|ERROR" || true
