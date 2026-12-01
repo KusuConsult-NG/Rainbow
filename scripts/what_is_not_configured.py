@@ -161,6 +161,10 @@ FEATURES: dict[str, tuple[int, str, str]] = {
         2, 'satellite burn evidence cannot be requested',
         'the SATELLITE BURN EVIDENCE button on an incident answers "not configured"; '
         'nothing else changes'),
+    'ANTHROPIC_API_KEY': (
+        2, 'Ask the map cannot answer',
+        'the Ask the Map tab says the desk is not set up and records nothing; '
+        'nothing else changes'),
     'USSD_REPLY_FORMAT': (
         3, 'nothing — AT_TEXT is the default and is correct',
         'set it to JSON only if your gateway requires it'),

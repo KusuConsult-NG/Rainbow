@@ -429,6 +429,8 @@ jobs:
             'SUPABASE_SERVICE_ROLE_KEY' \
             'TERMII_API_KEY' \
             'GEMINI_API_KEY' \
+            'ANTHROPIC_API_KEY' \
+            'sk-ant-[A-Za-z0-9_-]{20,}' \
             'AIza[A-Za-z0-9_-]{20,}'
           do
             if grep -rlE "$PATTERN" .next/static/ 2>/dev/null; then
