@@ -551,6 +551,7 @@ const ward_check_in_once = [];
  */
 const partner_api_keys = [];
 const partner_api_queries = [];
+const ask_map_questions = [];
 
 const intel_advisories = [
   {
@@ -621,5 +622,6 @@ module.exports = {
     ward_check_in_once,
     partner_api_keys,
     partner_api_queries,
+    ask_map_questions,
   },
 };

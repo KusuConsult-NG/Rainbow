@@ -221,6 +221,8 @@ WITH expected(migration, kind, obj, want) AS (VALUES
   ('20261201100000_partner_api', 'function', 'partner_incidents', true),
   ('20261201100000_partner_api', 'function', 'partner_ward_picture', true),
   ('20261201100000_partner_api', 'function', 'purge_partner_api_queries', true),
+  ('20261201200000_ask_the_map', 'table', 'ask_map_questions', true),
+  ('20261201200000_ask_the_map', 'function', 'purge_ask_map_questions', true),
   ('phase1_foundation', 'table', 'safe_zones', true),
   ('phase1_foundation', 'table', 'uninstall_requests', true),
   ('phase1_foundation', 'table', 'app_config', true),

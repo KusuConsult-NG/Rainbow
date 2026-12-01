@@ -2534,6 +2534,107 @@ printf '%s\n' "$PA_OUT" | grep -q "ALL PARTNER API ASSERTIONS PASSED" || {
   printf '%s\n' "$PA_OUT"
   echo "✗ the partner API probe did not reach its verdict"; exit 1; }
 
+# ── Ask the map ─────────────────────────────────────────────────────────────
+#
+# Every HQ question, answer and the reads behind it. HQ reads the desk's log;
+# nobody signed in writes or edits it (the server does, after checking HQ);
+# a citizen sees none of it. Applied twice.
+echo "▶ Applying 20261201200000_ask_the_map.sql"
+psql_run "-f $PGROOT/20261201200000_ask_the_map.sql" >/dev/null
+psql_run "-f $PGROOT/20261201200000_ask_the_map.sql" >/dev/null
+
+cat > "$PGROOT/zz_ask_map_probe.sql" <<'PROBE'
+BEGIN;
+SET client_min_messages TO NOTICE;
+DO $probe$
+DECLARE
+  hq UUID := gen_random_uuid();
+  hq2 UUID := gen_random_uuid();
+  citizen UUID := gen_random_uuid();
+  q UUID;
+  n INTEGER;
+  insert_refused BOOLEAN := false;
+  update_refused BOOLEAN := false;
+  bad_refused BOOLEAN := false;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (hq, 'am-hq@probe.test'), (hq2, 'am-hq2@probe.test'), (citizen, 'am-citizen@probe.test');
+  UPDATE public.profiles SET role = 'HQ_COMMAND', is_active = true WHERE id = hq;
+  UPDATE public.profiles SET role = 'STATE_COMMANDER', is_active = true WHERE id = hq2;
+  UPDATE public.profiles SET role = 'CITIZEN' WHERE id = citizen;
+
+  -- The server's write.
+  INSERT INTO public.ask_map_questions (asked_by, question, answer, sources, stop, model, rounds)
+  VALUES (hq, 'How many unconfirmed reports in Riyom since 6 pm?', 'One.',
+          '[{"tool":"count_incidents","rows":4}]'::jsonb, 'end_turn', 'claude-opus-5-5', 2)
+  RETURNING id INTO q;
+  BEGIN
+    INSERT INTO public.ask_map_questions (question, stop, sources) VALUES ('x', 'end_turn', '{}'::jsonb);
+  EXCEPTION WHEN check_violation THEN bad_refused := true;
+  END;
+  IF NOT bad_refused THEN
+    RAISE EXCEPTION 'FAIL: a record whose sources are not a list was accepted';
+  END IF;
+  RAISE NOTICE 'PASS: the reads behind an answer are always a list';
+
+  -- Another HQ officer, in the other role vocabulary, reads the desk's log.
+  PERFORM set_config('request.jwt.claim.sub', hq2::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', hq2::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM public.ask_map_questions WHERE id = q;
+  BEGIN
+    INSERT INTO public.ask_map_questions (question, stop) VALUES ('forged', 'end_turn');
+  EXCEPTION WHEN insufficient_privilege THEN insert_refused := true;
+  END;
+  BEGIN
+    UPDATE public.ask_map_questions SET answer = 'Ten.' WHERE id = q;
+  EXCEPTION WHEN insufficient_privilege THEN update_refused := true;
+  END;
+  RESET ROLE;
+  IF n <> 1 THEN
+    RAISE EXCEPTION 'FAIL: HQ read % of the desk''s questions', n;
+  END IF;
+  RAISE NOTICE 'PASS: HQ reads the desk''s questions, in either role vocabulary';
+  IF NOT insert_refused OR NOT update_refused THEN
+    RAISE EXCEPTION 'FAIL: a signed-in account could write or edit the question log';
+  END IF;
+  RAISE NOTICE 'PASS: nobody signed in writes or edits an answer; only the server records';
+
+  PERFORM set_config('request.jwt.claim.sub', citizen::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', citizen::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM public.ask_map_questions;
+  RESET ROLE;
+  IF n <> 0 THEN
+    RAISE EXCEPTION 'FAIL: a citizen read % question(s)', n;
+  END IF;
+  RAISE NOTICE 'PASS: a citizen reads none of it';
+
+  -- The server marks it wrong; a mark needs a time.
+  UPDATE public.ask_map_questions SET marked_wrong_at = now(), marked_wrong_by = hq, wrong_note = 'It was 3' WHERE id = q;
+  bad_refused := false;
+  BEGIN
+    UPDATE public.ask_map_questions SET marked_wrong_at = NULL WHERE id = q;
+  EXCEPTION WHEN check_violation THEN bad_refused := true;
+  END;
+  IF NOT bad_refused THEN
+    RAISE EXCEPTION 'FAIL: a mark with a note but no time was accepted';
+  END IF;
+  RAISE NOTICE 'PASS: a wrong-answer mark is whole: when, and then who and why';
+  RAISE NOTICE 'ALL ASK THE MAP ASSERTIONS PASSED';
+END $probe$;
+ROLLBACK;
+PROBE
+chown postgres:postgres "$PGROOT/zz_ask_map_probe.sql"
+AM_OUT=$(psql_run "-f $PGROOT/zz_ask_map_probe.sql" 2>&1) && AM_RC=0 || AM_RC=$?
+printf '%s\n' "$AM_OUT" | grep -E "PASS:|FAIL:" | sed 's/^.*NOTICE:  /  /' || true
+if [ "$AM_RC" -ne 0 ] || printf '%s\n' "$AM_OUT" | grep -q "FAIL:"; then
+  printf '%s\n' "$AM_OUT"
+  echo "✗ ask-the-map assertions failed"; exit 1
+fi
+printf '%s\n' "$AM_OUT" | grep -q "ALL ASK THE MAP ASSERTIONS PASSED" || {
+  printf '%s\n' "$AM_OUT"
+  echo "✗ the ask-the-map probe did not reach its verdict"; exit 1; }
+
 echo "▶ Asserting no policy in schema public reaches anon or public, by name"
 PR_OUT=$(psql_run "-f $PGROOT/policy_roles_behaviour_test.sql" 2>&1) && PR_RC=0 || PR_RC=$?
 echo "$PR_OUT" | grep -E "PASS|FAIL|ERROR" || true

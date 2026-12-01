@@ -102,6 +102,7 @@ RAINBOW_WEBHOOK_SECRET  outbound agency webhooks
 NOTIFY_DRAIN_SECRET     the escalation notification worker (see below)
 FIRMS_MAP_KEY           NASA fire detections, intelligence layer (see below)
 INTEL_INGEST_SECRET     the scheduler calling the fire fetch (see below)
+ANTHROPIC_API_KEY       Ask the map, HQ's question desk (docs/ASK_THE_MAP.md)
 ```
 
 ### The citizen OTP hook (Supabase, not Railway)

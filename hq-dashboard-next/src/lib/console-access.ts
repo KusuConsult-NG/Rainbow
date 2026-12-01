@@ -53,7 +53,10 @@ export type ConsoleTab =
   // the database lets nobody else read them (is_hq_desk()).
   | 'advisories'
   // Partner-agency API keys and their query log. HQ only (is_hq_desk()).
-  | 'partners';
+  | 'partners'
+  // "Ask the map": questions answered from the database. HQ only: the route
+  // checks the HQ roles and the record is readable only by is_hq_desk().
+  | 'ask';
 
 // The agency vocabulary itself lives in `agencies.ts`, which owns it for the
 // whole console — the escalation menu, the portal, the liaison form and the
@@ -134,6 +137,7 @@ export function consoleAccess(
         'map',
         'alerts',
         'advisories',
+        'ask',
         'history',
         // Statewide figures. The panel existed with no way to reach it.
         'analytics',
