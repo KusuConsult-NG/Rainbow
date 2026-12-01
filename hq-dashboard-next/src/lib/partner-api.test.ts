@@ -45,7 +45,7 @@ function fake(opts: FakeOpts = {}) {
           return { error: null };
         },
         update: (row: Record<string, unknown>) => {
-          updates.push({ table, ...row });
+          updates.push({ on: table, ...row });
           return { eq: async () => ({ error: null }) };
         },
       });
@@ -109,7 +109,7 @@ describe('authenticate', () => {
   it('accepts a good key and records when it was used', async () => {
     const f = fake({ key: POLICE_KEY });
     expect(await authenticate(f.client, 'rbw_good', 'picture', NOW)).toEqual({ caller: { keyId: 'k-1', agency: 'POLICE' } });
-    expect(f.updates).toEqual([{ table: 'partner_api_keys', last_used_at: new Date(NOW).toISOString() }]);
+    expect(f.updates).toEqual([{ on: 'partner_api_keys', last_used_at: new Date(NOW).toISOString() }]);
   });
 });
 
