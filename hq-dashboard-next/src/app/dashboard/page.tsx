@@ -1577,7 +1577,7 @@ export default function DashboardPage() {
             {access.tabs.includes('advisories') && (
               <NavItem
                 icon={<Flame size={18} />}
-                label="Fire Advisories"
+                label="Advisories"
                 active={activeTab === 'advisories'}
                 onClick={() => setActiveTab('advisories')}
                 badge={openAdvisories > 0 ? openAdvisories : undefined}
@@ -1709,7 +1709,7 @@ export default function DashboardPage() {
                 {activeTab === 'settings' && 'Platform Core'}
                 {activeTab === 'agency' && 'Inter-Agency Command'}
                 {activeTab === 'sim' && 'Handset SMS Channel'}
-                {activeTab === 'advisories' && 'Fire Advisories'}
+                {activeTab === 'advisories' && 'Intelligence Advisories'}
                 {activeTab === 'analytics' && 'Statewide Figures'}
               </h2>
             </div>

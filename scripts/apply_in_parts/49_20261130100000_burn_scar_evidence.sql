@@ -142,5 +142,3 @@ BEGIN
         allowed_mime_types = EXCLUDED.allowed_mime_types;
 END $storage$;
 
-
-

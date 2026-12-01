@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { raiseFireAdvisories } from '@/lib/fire-advisory-run';
 import { loadFireBaseline } from '@/lib/fire-baseline-store';
+import { secretsMatch } from '@/lib/intel-auth';
 import { PLATEAU_BBOX, placeInPlateau } from '@/lib/fire-place';
 import { FIRMS_SOURCES, firmsAreaUrl, parseFirmsCsv, redactKey, type FireDetection } from '@/lib/fires';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
@@ -43,13 +44,6 @@ import { getSupabaseAdmin } from '@/lib/supabase-server';
 export const dynamic = 'force-dynamic';
 
 const FETCH_TIMEOUT_MS = 30_000;
-
-function secretsMatch(given: string, expected: string): boolean {
-  if (given.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < given.length; i += 1) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
-  return diff === 0;
-}
 
 interface Placed extends FireDetection {
   geo_lga: string;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rainbow_app/core/presence/ward_check_in.dart';
 import 'package:rainbow_app/core/router/app_router.dart';
 import 'package:rainbow_app/core/sos/volume_sos.dart';
 import 'package:rainbow_app/core/theme/app_theme.dart';
@@ -45,8 +46,10 @@ class _RainbowAppState extends ConsumerState<RainbowApp> {
       routerConfig: ref.watch(appRouter),
       builder: (context, child) {
         return VolumeSosListener(
-          child: UpdateCheckListener(
-            child: SystemAlertListener(child: child!),
+          child: WardCheckInListener(
+            child: UpdateCheckListener(
+              child: SystemAlertListener(child: child!),
+            ),
           ),
         );
       },

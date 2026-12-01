@@ -2265,6 +2265,156 @@ printf '%s\n' "$BURN_OUT" | grep -q "ALL BURN-SCAR ASSERTIONS PASSED" || {
   printf '%s\n' "$BURN_OUT"
   echo "✗ the burn-scar probe did not reach its verdict"; exit 1; }
 
+# ── Ward check-ins and the quiet-ward advisory ──────────────────────────────
+#
+# A check-in takes nothing from the phone, counts a phone once per 15 minutes
+# in its REGISTERED ward, and leaves behind only per-ward counts once the
+# 2-hour "already counted" markers are purged. Nobody reads the markers; only
+# HQ reads the counts. Applied twice, then exercised.
+echo "▶ Applying 20261201000000_ward_check_ins.sql"
+psql_run "-f $PGROOT/20261201000000_ward_check_ins.sql" >/dev/null
+psql_run "-f $PGROOT/20261201000000_ward_check_ins.sql" >/dev/null
+
+cat > "$PGROOT/zz_check_in_probe.sql" <<'PROBE'
+BEGIN;
+SET client_min_messages TO NOTICE;
+DO $probe$
+DECLARE
+  a UUID := gen_random_uuid();
+  b UUID := gen_random_uuid();
+  nowhere UUID := gen_random_uuid();
+  hq UUID := gen_random_uuid();
+  first_ok BOOLEAN;
+  again_ok BOOLEAN;
+  b_ok BOOLEAN;
+  none_ok BOOLEAN;
+  anon_ok BOOLEAN;
+  n INTEGER;
+  seen INTEGER;
+  markers_refused BOOLEAN := false;
+  hq_markers_refused BOOLEAN := false;
+  bad_refused BOOLEAN := false;
+  citizen_seen INTEGER;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES
+    (a, 'ci-a@probe.test'), (b, 'ci-b@probe.test'), (nowhere, 'ci-none@probe.test'), (hq, 'ci-hq@probe.test');
+  UPDATE public.profiles SET role = 'CITIZEN', geo_lga = 'MANGU', geo_ward = 'GINDIRI  II' WHERE id = a;
+  UPDATE public.profiles SET role = 'CITIZEN', geo_lga = 'Mangu', geo_ward = 'Gindiri II' WHERE id = b;
+  UPDATE public.profiles SET role = 'CITIZEN', geo_lga = NULL, geo_ward = NULL WHERE id = nowhere;
+  UPDATE public.profiles SET role = 'HQ_COMMAND', is_active = true WHERE id = hq;
+
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  SET LOCAL ROLE anon;
+  BEGIN
+    anon_ok := public.check_in();
+  EXCEPTION WHEN insufficient_privilege THEN anon_ok := false;
+  END;
+  RESET ROLE;
+
+  PERFORM set_config('request.jwt.claim.sub', a::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  first_ok := public.check_in();
+  again_ok := public.check_in();
+  SELECT count(*) INTO citizen_seen FROM public.ward_check_ins;
+  BEGIN
+    PERFORM 1 FROM public.ward_check_in_once;
+  EXCEPTION WHEN insufficient_privilege THEN markers_refused := true;
+  END;
+  RESET ROLE;
+
+  PERFORM set_config('request.jwt.claim.sub', b::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', b::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  b_ok := public.check_in();
+  RESET ROLE;
+
+  PERFORM set_config('request.jwt.claim.sub', nowhere::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', nowhere::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  none_ok := public.check_in();
+  RESET ROLE;
+
+  IF anon_ok THEN
+    RAISE EXCEPTION 'FAIL: a check-in was counted with nobody signed in';
+  END IF;
+  RAISE NOTICE 'PASS: nobody signed in, nothing counted';
+  IF NOT first_ok OR again_ok THEN
+    RAISE EXCEPTION 'FAIL: a phone was not counted exactly once in its 15 minutes (first %, again %)', first_ok, again_ok;
+  END IF;
+  RAISE NOTICE 'PASS: a phone counts once per 15 minutes, however often it calls';
+  IF NOT b_ok THEN
+    RAISE EXCEPTION 'FAIL: a second phone in the ward was not counted';
+  END IF;
+  SELECT count(*), max(phones) INTO n, seen FROM public.ward_check_ins;
+  IF n <> 1 OR seen <> 2 THEN
+    RAISE EXCEPTION 'FAIL: two phones in one ward, spelled two ways, made % row(s) with % phones', n, seen;
+  END IF;
+  RAISE NOTICE 'PASS: two spellings of one ward are one count (2 phones)';
+  IF none_ok THEN
+    RAISE EXCEPTION 'FAIL: an account with no registered ward was counted somewhere';
+  END IF;
+  RAISE NOTICE 'PASS: an account with no registered ward is not counted';
+  IF NOT markers_refused OR citizen_seen <> 0 THEN
+    RAISE EXCEPTION 'FAIL: a citizen could read who was counted (refused: %) or % count row(s)', markers_refused, citizen_seen;
+  END IF;
+  RAISE NOTICE 'PASS: a citizen reads neither who was counted nor the counts';
+
+  PERFORM set_config('request.jwt.claim.sub', hq::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', hq::text, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO seen FROM public.ward_check_ins;
+  BEGIN
+    PERFORM 1 FROM public.ward_check_in_once;
+  EXCEPTION WHEN insufficient_privilege THEN hq_markers_refused := true;
+  END;
+  RESET ROLE;
+  IF seen <> 1 OR NOT hq_markers_refused THEN
+    RAISE EXCEPTION 'FAIL: HQ read % count rows; markers refused: %', seen, hq_markers_refused;
+  END IF;
+  RAISE NOTICE 'PASS: HQ reads the counts, and not who was counted';
+
+  -- Forgetting: the markers go after 2 hours, the counts stay.
+  UPDATE public.ward_check_in_once SET bucket = bucket - INTERVAL '3 hours';
+  UPDATE public.ward_check_ins SET bucket = bucket - INTERVAL '3 hours';
+  PERFORM public.purge_ward_check_ins();
+  SELECT count(*) INTO n FROM public.ward_check_in_once;
+  SELECT count(*) INTO seen FROM public.ward_check_ins;
+  IF n <> 0 OR seen <> 1 THEN
+    RAISE EXCEPTION 'FAIL: after the purge % marker(s) remain and % count row(s)', n, seen;
+  END IF;
+  RAISE NOTICE 'PASS: after 2 hours only the per-ward counts remain';
+
+  -- The advisory's second kind.
+  INSERT INTO public.intel_advisories
+    (kind, rule, geo_lga, geo_ward, night_of, first_seen_at, last_seen_at, latitude, longitude, headline)
+  VALUES ('WARD_SILENCE', 'SILENCE', 'MANGU', 'GINDIRI  II', '2026-12-01', now(), now(), 9.5, 9.0, 'Ward gone quiet');
+  BEGIN
+    INSERT INTO public.intel_advisories
+      (kind, rule, geo_lga, geo_ward, night_of, first_seen_at, last_seen_at, latitude, longitude, headline)
+    VALUES ('UNUSUAL_NIGHT_FIRE', 'RARE', 'WASE', 'BASHAR', '2026-12-01', now(), now(), 9.6, 10.5, 'no cells');
+  EXCEPTION WHEN check_violation THEN bad_refused := true;
+  END;
+  IF NOT bad_refused THEN
+    RAISE EXCEPTION 'FAIL: a fire advisory without fire cells was accepted';
+  END IF;
+  RAISE NOTICE 'PASS: a quiet ward is an advisory, and a fire advisory still needs its fire cells';
+  RAISE NOTICE 'ALL CHECK-IN ASSERTIONS PASSED';
+END $probe$;
+ROLLBACK;
+PROBE
+chown postgres:postgres "$PGROOT/zz_check_in_probe.sql"
+CI_OUT=$(psql_run "-f $PGROOT/zz_check_in_probe.sql" 2>&1) && CI_RC=0 || CI_RC=$?
+printf '%s\n' "$CI_OUT" | grep -E "PASS:|FAIL:" | sed 's/^.*NOTICE:  /  /' || true
+if [ "$CI_RC" -ne 0 ] || printf '%s\n' "$CI_OUT" | grep -q "FAIL:"; then
+  printf '%s\n' "$CI_OUT"
+  echo "✗ check-in assertions failed"; exit 1
+fi
+printf '%s\n' "$CI_OUT" | grep -q "ALL CHECK-IN ASSERTIONS PASSED" || {
+  printf '%s\n' "$CI_OUT"
+  echo "✗ the check-in probe did not reach its verdict"; exit 1; }
+
 echo "▶ Asserting no policy in schema public reaches anon or public, by name"
 PR_OUT=$(psql_run "-f $PGROOT/policy_roles_behaviour_test.sql" 2>&1) && PR_RC=0 || PR_RC=$?
 echo "$PR_OUT" | grep -E "PASS|FAIL|ERROR" || true

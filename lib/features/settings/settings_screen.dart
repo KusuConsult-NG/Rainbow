@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:rainbow_app/core/guardian/guardian_provider.dart';
 import 'package:rainbow_app/core/router/app_router.dart';
+import 'package:rainbow_app/core/presence/ward_check_in.dart';
 import 'package:rainbow_app/core/sos/volume_sos.dart';
 import 'package:rainbow_app/core/supabase/supabase_config.dart';
 import 'package:rainbow_app/core/theme/app_colors.dart';
@@ -306,6 +307,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           // With the phone locked (Android): the accessibility service.
           const VolumeSosLockScreenTile(),
+          const SizedBox(height: 16),
+
+          // 2d. The ward check-in behind HQ's "ward gone quiet" alert. On by
+          // default; nothing but the registered ward is counted.
+          SwitchListTile(
+            key: const ValueKey('ward_check_in_toggle'),
+            title: Text(_t('ward_check_in_title'), style: GoogleFonts.outfit(color: AppColors.onBackground)),
+            subtitle: Text(
+              _t('ward_check_in_desc'),
+              style: GoogleFonts.inter(color: AppColors.textDim, fontSize: 12),
+            ),
+            value: ref.watch(wardCheckInEnabledProvider),
+            activeThumbColor: AppColors.primary,
+            tileColor: AppColors.surfaceContainer,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            onChanged: (v) => ref.read(wardCheckInEnabledProvider.notifier).set(v),
+          ),
           const SizedBox(height: 16),
 
           // 3. Emergency Contacts

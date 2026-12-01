@@ -2509,6 +2509,29 @@ class Translations {
       AppLanguage.hausa: 'AIKA BUƘATAR CIREWA',
       AppLanguage.pidgin: 'SEND REQUEST TO REMOVE',
     },
+    // settings: the ward check-in behind "ward gone quiet" (2026-12-01)
+    'ward_check_in_title': {
+      AppLanguage.english: 'Tell HQ this phone is on',
+      AppLanguage.hausa: 'Sanar da HQ cewa wayar nan tana kunne',
+      AppLanguage.pidgin: 'Make HQ know say dis phone dey on',
+    },
+    'ward_check_in_desc': {
+      AppLanguage.english:
+          'Every 15 minutes your phone is counted in the ward you registered '
+          'in. Nothing else is sent: not where you are. If many phones in one '
+          'ward go silent at once, HQ is alerted. On iPhone it counts only '
+          'while the app is open.',
+      AppLanguage.hausa:
+          'Kowane minti 15 ana kirga wayarka a unguwar da ka yi rajista. Ba a '
+          'tura komai banda haka: ba wurin da kake ba. Idan wayoyi da yawa a '
+          'unguwa daya suka yi shiru lokaci guda, za a sanar da HQ. A iPhone '
+          'ana kirgawa ne kawai idan manhajar a bude take.',
+      AppLanguage.pidgin:
+          'Every 15 minutes dem go count your phone for the ward wey you '
+          'register. Nothing else dey go: dem no send where you dey. If plenty '
+          'phones for one ward quiet at once, HQ go know. For iPhone, e dey '
+          'count only when the app open.',
+    },
     // settings: volume SOS with the phone locked (2026-11-18)
     'volume_sos_desc': {
       AppLanguage.english:

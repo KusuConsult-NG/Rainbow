@@ -252,6 +252,40 @@ select night_of, geo_lga, geo_ward, rule, fire_cells, headline
  order by night_of desc, fire_cells desc;
 ```
 
+### Wards gone quiet (intelligence layer, phase 3)
+
+Every 15 minutes the app counts itself in the ward its account is registered
+to (`check_in()`, migration 50). It sends nothing: no position, no network.
+The server keeps per-ward counts for 30 days and forgets whose phone was
+counted after 2 hours. People can switch it off in Settings ("Tell HQ this
+phone is on"). Android checks in in the background; an iPhone only while the
+app is open.
+
+A third cron service, scheduled `*/15 * * * *`, with the same secret as the
+fire fetch:
+
+```
+curl -fsS -X POST https://<your-console-host>/api/intel/silence \
+  -H "x-intel-secret: $INTEL_INGEST_SECRET"
+```
+
+It raises an advisory to HQ (the console's **Advisories** tab) for a ward
+where:
+- at least 10 phones usually check in;
+- the count fell by 60% or more in the last complete 15 minutes;
+- the wards around it (within 15 km, at least two of them) stayed at 75% or
+  more of their usual.
+
+A whole area dipping together (night, a mast) raises nothing. A run that
+finds no counts at all is recorded as failed, with the reason, rather than
+read as every ward being quiet. To check it:
+
+```sql
+select ran_at, ok, seen, added, error
+  from intel_ingest_runs where feed = 'WARD_CHECK_INS'
+ order by ran_at desc limit 10;
+```
+
 ### Satellite burn evidence (intelligence layer, phase 2C)
 
 On an incident with a GPS fix, HQ can press **REQUEST EVIDENCE** in the
