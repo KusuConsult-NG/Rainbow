@@ -34,4 +34,11 @@ describe('readPngChannel', () => {
     expect(() => readPngChannel(png(1, [[1]], 1, 3, [0]))).toThrow('colour type 3');
     expect(() => readPngChannel(png(1, [[1]], 1, 0, [0], 8, 1))).toThrow('interlaced');
   });
+
+  it('reads any channel asked for, and refuses one the image does not have', () => {
+    const rgb = png(2, [[10, 20, 30, 40, 50, 60]], 3, 2, [0]);
+    expect(Array.from(readPngChannel(rgb, 1).values)).toEqual([20, 50]);
+    expect(Array.from(readPngChannel(rgb, 2).values)).toEqual([30, 60]);
+    expect(() => readPngChannel(rgb, 3)).toThrow('channel 3 does not exist');
+  });
 });

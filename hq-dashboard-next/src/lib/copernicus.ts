@@ -25,6 +25,9 @@ export const CDSE_TOKEN_URL =
 export const CDSE_CATALOG_URL = 'https://sh.dataspace.copernicus.eu/api/v1/catalog/1.0.0/search';
 export const CDSE_PROCESS_URL = 'https://sh.dataspace.copernicus.eu/api/v1/process';
 export const S2_L2A = 'sentinel-2-l2a';
+/** The Copernicus DEM, 30 m (GLO-30), served through the same Process API. */
+export const DEM = 'dem';
+export const DEM_INSTANCE = 'COPERNICUS_30';
 
 const TIMEOUT_MS = 60_000;
 const CRS84 = 'http://www.opengis.net/def/crs/OGC/1.3/CRS84';
@@ -44,6 +47,8 @@ export interface ProcessInput {
 export interface CdseClient {
   searchScenes(bbox: Bbox, from: string, to: string): Promise<Scene[]>;
   image(bbox: Bbox, size: number, inputs: ProcessInput[], evalscript: string): Promise<Uint8Array>;
+  /** The Copernicus DEM over a box, drawn by `evalscript` (the 3D incident view). */
+  terrain(bbox: Bbox, size: number, evalscript: string): Promise<Uint8Array>;
 }
 
 let cached: { token: string; until: number; clientId: string } | null = null;
@@ -87,6 +92,34 @@ export function cdseClient(creds: CdseCredentials): CdseClient {
     return new Error(creds.clientSecret ? m.split(creds.clientSecret).join('[CDSE_SECRET]') : m);
   };
 
+  async function process(bbox: Bbox, size: number, data: unknown[], evalscript: string, what: string): Promise<Uint8Array> {
+    try {
+      const t = await token(creds);
+      const res = await fetch(CDSE_PROCESS_URL, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'image/png' },
+        body: JSON.stringify({
+          input: { bounds: { bbox, properties: { crs: CRS84 } }, data },
+          output: {
+            width: size,
+            height: size,
+            responses: [{ identifier: 'default', format: { type: 'image/png' } }],
+          },
+          evalscript,
+        }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        cache: 'no-store',
+      });
+      if (!res.ok) throw await failure(res, what);
+      if (!(res.headers.get('content-type') ?? '').includes('image/png')) {
+        throw new Error(`Copernicus answered ${res.headers.get('content-type') || 'no type'}, not an image`);
+      }
+      return new Uint8Array(await res.arrayBuffer());
+    } catch (e) {
+      throw redact(e);
+    }
+  }
+
   return {
     async searchScenes(bbox, from, to) {
       try {
@@ -128,38 +161,27 @@ export function cdseClient(creds: CdseCredentials): CdseClient {
     },
 
     async image(bbox, size, inputs, evalscript) {
-      try {
-        const t = await token(creds);
-        const res = await fetch(CDSE_PROCESS_URL, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'image/png' },
-          body: JSON.stringify({
-            input: {
-              bounds: { bbox, properties: { crs: CRS84 } },
-              data: inputs.map((i) => ({
-                ...(i.id ? { id: i.id } : {}),
-                type: S2_L2A,
-                dataFilter: { timeRange: { from: i.from, to: i.to }, mosaickingOrder: 'leastCC' },
-              })),
-            },
-            output: {
-              width: size,
-              height: size,
-              responses: [{ identifier: 'default', format: { type: 'image/png' } }],
-            },
-            evalscript,
-          }),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-          cache: 'no-store',
-        });
-        if (!res.ok) throw await failure(res, 'Copernicus image request');
-        if (!(res.headers.get('content-type') ?? '').includes('image/png')) {
-          throw new Error(`Copernicus answered ${res.headers.get('content-type') || 'no type'}, not an image`);
-        }
-        return new Uint8Array(await res.arrayBuffer());
-      } catch (e) {
-        throw redact(e);
-      }
+      return process(
+        bbox,
+        size,
+        inputs.map((i) => ({
+          ...(i.id ? { id: i.id } : {}),
+          type: S2_L2A,
+          dataFilter: { timeRange: { from: i.from, to: i.to }, mosaickingOrder: 'leastCC' },
+        })),
+        evalscript,
+        'Copernicus image request',
+      );
+    },
+
+    async terrain(bbox, size, evalscript) {
+      return process(
+        bbox,
+        size,
+        [{ type: DEM, dataFilter: { demInstance: DEM_INSTANCE }, processing: { upsampling: 'BILINEAR', downsampling: 'BILINEAR' } }],
+        evalscript,
+        'Copernicus terrain request',
+      );
     },
   };
 }

@@ -15,6 +15,7 @@ import UninstallRequests from '@/components/UninstallRequests';
 import SimChannelEvents from '@/components/SimChannelEvents';
 import FireAdvisories from '@/components/FireAdvisories';
 import BurnScarEvidence from '@/components/BurnScarEvidence';
+import Incident3D from '@/components/Incident3D';
 import PartnerAccess from '@/components/PartnerAccess';
 import AskTheMap from '@/components/AskTheMap';
 import SafeZonesPanel from '@/components/SafeZonesPanel';
@@ -2660,6 +2661,19 @@ export default function DashboardPage() {
                     only, from the same access model as the advisories tab:
                     the route refuses anyone else, and a button that can only
                     be refused is worse than none. */}
+                {/* The 3D incident view (intelligence layer, phase 3). HQ
+                    only, like the burn evidence: it spends the same
+                    Copernicus account. */}
+                {consoleAccess(userRole).tabs.includes('advisories') && (
+                  <div style={{ marginTop: 12 }}>
+                    <Incident3D
+                      alert={selectedReport}
+                      reports={alerts.filter((a) => (selectedReport.member_ids ?? [selectedReport.id]).includes(a.id))}
+                      route={selectedTrack}
+                    />
+                  </div>
+                )}
+
                 {consoleAccess(userRole).tabs.includes('advisories') && (
                   <div style={{ marginTop: 12 }}>
                     <BurnScarEvidence

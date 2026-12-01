@@ -120,6 +120,9 @@ function fakeClient(scenes: Scene[], classRows: number[][]) {
         ? new Uint8Array(png(classRows[0].length, classRows, 1, 0, [0]))
         : new Uint8Array([137, 80, 78, 71]);
     },
+    terrain: async () => {
+      throw new Error('burn evidence never asks for terrain');
+    },
   };
   return { client, calls };
 }
