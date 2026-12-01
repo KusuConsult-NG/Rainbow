@@ -97,6 +97,14 @@ describe('Operation Rainbow command', () => {
     }
   });
 
+  it('only HQ can ask the map, in either role vocabulary', () => {
+    expect(consoleAccess('HQ_COMMAND').tabs).toContain('ask');
+    expect(consoleAccess('STATE_COMMANDER').tabs).toContain('ask');
+    for (const role of ['LGA_COMMAND', 'LGA_COMMANDER', 'WARD_COMMAND', 'RESPONDER', 'POLICE_LIAISON', 'CITIZEN']) {
+      expect(consoleAccess(role).tabs).not.toContain('ask');
+    }
+  });
+
   it('a sector commander keeps their operational screens but not administration', () => {
     const access = consoleAccess('LGA_COMMAND', { sector: 'Jos North' });
     expect(access.tabs).toContain('map');

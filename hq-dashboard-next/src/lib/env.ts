@@ -55,6 +55,9 @@ export function serverEnv() {
     // bundle, so any deployment that set it served the Gemini key to every
     // dashboard visitor. Read only by /api/ai/analyze.
     geminiApiKey: process.env.GEMINI_API_KEY ?? '',
+    // Server-only, for the same reason. Read only by /api/intel/ask ("Ask the
+    // map", lib/ask-map.ts), which calls Claude with it.
+    anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
     oneSignalAppId: process.env.ONESIGNAL_APP_ID ?? '',
     oneSignalRestKey: process.env.ONESIGNAL_REST_API_KEY ?? '',
     webhookSecret: process.env.RAINBOW_WEBHOOK_SECRET ?? '',
