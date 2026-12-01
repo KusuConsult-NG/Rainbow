@@ -536,6 +536,14 @@ const intel_ingest_runs = [];
  */
 const burn_scar_evidence = [];
 
+/**
+ * Ward check-ins (phase 3): per-ward counts per 15 minutes, and the 2-hour
+ * "already counted" markers. Declared and empty: the app fills them by
+ * calling check_in() when it opens, which the stand-in mirrors.
+ */
+const ward_check_ins = [];
+const ward_check_in_once = [];
+
 const intel_advisories = [
   {
     id: 'cccc3333-0000-4000-8000-00000000c001',
@@ -601,5 +609,7 @@ module.exports = {
     intel_ingest_runs,
     intel_advisories,
     burn_scar_evidence,
+    ward_check_ins,
+    ward_check_in_once,
   },
 };

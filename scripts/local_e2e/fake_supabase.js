@@ -630,6 +630,32 @@ const server = http.createServer(async (req, res) => {
   // lie about a missing relation.
   const RPCS = {
     /**
+     * The ward check-in (20261201000000_ward_check_ins.sql), mirrored: takes
+     * nothing from the phone, counts the caller once per 15 minutes in the
+     * ward their PROFILE is registered to, and answers whether it counted.
+     * Keys are a simple upper-case trim here; the SQL uses geo_key().
+     */
+    check_in(_body, user) {
+      if (!user) return false;
+      const profile = (tables.profiles || []).find((p) => p.id === user.id);
+      const lga = String(profile?.geo_lga || '').trim();
+      const ward = String(profile?.geo_ward || '').trim();
+      if (!lga || !ward) return false;
+      const bucket = new Date(Math.floor(Date.now() / 900000) * 900000).toISOString();
+      tables.ward_check_in_once = tables.ward_check_in_once || [];
+      if (tables.ward_check_in_once.some((r) => r.user_id === user.id && r.bucket === bucket)) return false;
+      tables.ward_check_in_once.push({ user_id: user.id, bucket });
+      tables.ward_check_ins = tables.ward_check_ins || [];
+      const key = (v) => v.toUpperCase().replace(/\s+/g, ' ');
+      const row = tables.ward_check_ins.find(
+        (r) => r.bucket === bucket && r.lga_key === key(lga) && r.ward_key === key(ward),
+      );
+      if (row) row.phones += 1;
+      else tables.ward_check_ins.push({ bucket, lga_key: key(lga), ward_key: key(ward), geo_lga: lga, geo_ward: ward, phones: 1 });
+      return true;
+    },
+
+    /**
      * Flattens `alerts.escalation_log` the way the SQL does: one row per entry,
      * newest first. Deliberately mirrors the column ORDER and the coalesce
      * chain of public.audit_trail(), because the console reads these by name

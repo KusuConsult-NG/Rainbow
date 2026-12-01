@@ -150,7 +150,8 @@ WITH known(policyname) AS (
     'uninstall_insert_own',
     'uninstall_read',
     'uninstall_read_own_or_staff',
-    'uninstall_update_command'
+    'uninstall_update_command',
+    'ward_check_ins_select_hq'
   ]::text[])
 )
 SELECT

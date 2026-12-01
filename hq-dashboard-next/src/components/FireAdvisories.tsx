@@ -1,11 +1,13 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { Flame, Check, X, RefreshCw, Loader2, MapPin } from 'lucide-react';
+import { Flame, Check, X, RefreshCw, Loader2, MapPin, SignalZero } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { freshness, type PolledLayer } from '@/lib/layer-freshness';
 
 /**
- * Advisories to HQ from the intelligence layer: unusual night fires first.
+ * Advisories to HQ from the intelligence layer: unusual night fires (phase
+ * 2B) and wards gone quiet (phase 3, lib/ward-silence.ts: many phones in one
+ * ward stopped checking in while the wards around it carried on).
  *
  * Phase 2B. After each fire fetch the server compares the night's fires in
  * each ward with that ward's own history for the time of year (the seasonal
@@ -26,23 +28,25 @@ import { freshness, type PolledLayer } from '@/lib/layer-freshness';
 
 export interface Advisory {
   id: string;
-  rule: 'RARE' | 'SURGE';
+  kind?: 'UNUSUAL_NIGHT_FIRE' | 'WARD_SILENCE';
+  rule: 'RARE' | 'SURGE' | 'SILENCE';
   geo_lga: string;
   geo_ward: string;
   night_of: string;
-  fire_cells: number;
+  fire_cells: number | null;
   first_seen_at: string;
   last_seen_at: string;
   latitude: number;
   longitude: number;
   headline: string;
-  evidence: { years?: number[]; history?: number[] } | null;
+  evidence: { years?: number[]; history?: number[]; usual?: number; phones_now?: number } | null;
   status: 'NEW' | 'ACKNOWLEDGED' | 'DISMISSED';
   reviewed_at: string | null;
   review_note: string | null;
 }
 
 interface Run {
+  feed?: string;
   ran_at: string;
   ok: boolean;
   error: string | null;
@@ -51,14 +55,19 @@ interface Run {
 /** How long a reviewed advisory stays on the board, for the next shift. */
 export const REVIEWED_SHOWN_MS = 72 * 3_600_000;
 
-/** The advisory step's freshness, from its runs (feed FIRE_ADVISORIES). */
-export function advisoriesFeed(runs: Run[] | null, readError: string | null): PolledLayer {
+/** A check's freshness, from its runs: FIRE_ADVISORIES every 30 min, WARD_CHECK_INS every 15. */
+export function advisoriesFeed(
+  runs: Run[] | null,
+  readError: string | null,
+  name = 'Fire advisories',
+  everyMs = 30 * 60_000,
+): PolledLayer {
   const newest = runs?.[0];
   const lastGood = runs?.find((r) => r.ok);
   return {
     kind: 'polled',
-    name: 'Fire advisories',
-    everyMs: 30 * 60_000,
+    name,
+    everyMs,
     lastRunAt: newest ? Date.parse(newest.ran_at) : null,
     lastOkAt: lastGood ? Date.parse(lastGood.ran_at) : null,
     lastError: newest && !newest.ok ? newest.error || 'failed' : null,
@@ -74,9 +83,17 @@ export function historyLine(evidence: Advisory['evidence']): string | null {
   return years.map((y, i) => `${y} ${history[i]}`).join(' · ');
 }
 
+/** "30 · 29 · 31 · 30 · 28 · 30 → now 4": phones checked in per 15 minutes before the quiet window. */
+export function silenceLine(evidence: Advisory['evidence']): string | null {
+  const history = evidence?.history ?? [];
+  if (typeof evidence?.phones_now !== 'number' || typeof evidence?.usual !== 'number' || history.length === 0) return null;
+  return `${history.join(' · ')} → now ${evidence.phones_now}`;
+}
+
 const RULE_WORDS: Record<Advisory['rule'], string> = {
   RARE: 'NO NIGHT FIRES HERE BEFORE',
   SURGE: 'FAR ABOVE ITS BUSIEST YEAR',
+  SILENCE: 'WARD GONE QUIET',
 };
 
 const STATE_COLOUR = { LIVE: 'var(--success)', CONNECTING: 'var(--warning)', DOWN: 'var(--duress)', STATIC: 'var(--text-dim)' };
@@ -93,7 +110,7 @@ async function loadBoard(now: number): Promise<{ advisories: Advisory[] | null; 
   const [adv, runs] = await Promise.all([
     supabase
       .from('intel_advisories')
-      .select('id, rule, geo_lga, geo_ward, night_of, fire_cells, first_seen_at, last_seen_at, latitude, longitude, headline, evidence, status, reviewed_at, review_note')
+      .select('id, kind, rule, geo_lga, geo_ward, night_of, fire_cells, first_seen_at, last_seen_at, latitude, longitude, headline, evidence, status, reviewed_at, review_note')
       // Every open one, however old, and the reviewed ones of the last three
       // days. The timestamp is quoted: inside `or=`, PostgREST treats `.` and
       // `:` as syntax unless the value is in double quotes.
@@ -103,10 +120,10 @@ async function loadBoard(now: number): Promise<{ advisories: Advisory[] | null; 
       .limit(200),
     supabase
       .from('intel_ingest_runs')
-      .select('ran_at, ok, error')
-      .eq('feed', 'FIRE_ADVISORIES')
+      .select('feed, ran_at, ok, error')
+      .in('feed', ['FIRE_ADVISORIES', 'WARD_CHECK_INS'])
       .order('ran_at', { ascending: false })
-      .limit(20),
+      .limit(60),
   ]);
   return {
     advisories: adv.error ? null : ((adv.data ?? []) as Advisory[]),
@@ -175,7 +192,12 @@ export default function FireAdvisories({ onOpenCount }: { onOpenCount?: (n: numb
     void load();
   };
 
-  const feed = freshness(advisoriesFeed(runs, readError), now);
+  const feed = freshness(advisoriesFeed(runs?.filter((r) => (r.feed ?? 'FIRE_ADVISORIES') === 'FIRE_ADVISORIES') ?? null, readError), now);
+  const quiet = freshness(
+    advisoriesFeed(runs?.filter((r) => r.feed === 'WARD_CHECK_INS') ?? null, readError, 'Ward check-ins', 15 * 60_000),
+    now,
+  );
+  const notRunning = [feed.state !== 'LIVE' && 'night fires', quiet.state !== 'LIVE' && 'quiet wards'].filter(Boolean).join(' or ');
   const open = (advisories ?? []).filter((a) => a.status === 'NEW');
   const reviewed = (advisories ?? []).filter((a) => a.status !== 'NEW');
 
@@ -183,16 +205,20 @@ export default function FireAdvisories({ onOpenCount }: { onOpenCount?: (n: numb
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
         <h2 style={{ fontSize: 18, fontWeight: 900, fontFamily: 'var(--font-outfit), sans-serif' }}>
-          FIRE ADVISORIES
+          ADVISORIES
         </h2>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6, maxWidth: 680, lineHeight: 1.6 }}>
-          A night fire seen from space in a ward that, at this time of year, has had no night fires
-          in the years on record, or far more than in its busiest year. Most fires seen from space are
-          farm burning; these are the ones that do not fit. An advisory is a prompt to look, not a
-          confirmed incident. Review each one.
+          <strong>Night fires:</strong> a fire seen from space at night in a ward that, at this time of year,
+          has had none in the years on record, or far more than in its busiest year. Most fires seen from space
+          are farm burning; these are the ones that do not fit. <strong>Wards gone quiet:</strong> many phones in one
+          ward stopped checking in while the wards around it carried on. A mast or power fault can look the same.
+          An advisory is a prompt to look, not a confirmed incident. Review each one.
         </p>
         <p data-testid="advisories-freshness" data-state={feed.state} style={{ fontSize: 11, fontWeight: 700, color: STATE_COLOUR[feed.state], marginTop: 8 }}>
-          {feed.state} · {feed.text}
+          NIGHT FIRES · {feed.state} · {feed.text}
+        </p>
+        <p data-testid="silence-freshness" data-state={quiet.state} style={{ fontSize: 11, fontWeight: 700, color: STATE_COLOUR[quiet.state], marginTop: 4 }}>
+          QUIET WARDS · {quiet.state} · {quiet.text}
         </p>
       </div>
 
@@ -218,15 +244,16 @@ export default function FireAdvisories({ onOpenCount }: { onOpenCount?: (n: numb
 
       {advisories !== null && open.length === 0 && (
         <p data-testid="advisories-empty" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          {feed.state === 'LIVE'
-            ? 'No open advisories. The last check found no unusual night fire.'
-            : 'No open advisories, but the check is not running (see above), so that says nothing about tonight.'}
+          {!notRunning
+            ? 'No open advisories. The last checks found no unusual night fire and no ward gone quiet.'
+            : `No open advisories, but the check is not running for ${notRunning} (see above), so that says nothing about tonight.`}
         </p>
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {open.map((a) => {
-          const history = historyLine(a.evidence);
+          const silent = a.rule === 'SILENCE';
+          const history = silent ? silenceLine(a.evidence) : historyLine(a.evidence);
           return (
             <div
               key={a.id}
@@ -242,7 +269,7 @@ export default function FireAdvisories({ onOpenCount }: { onOpenCount?: (n: numb
               }}
             >
               <div style={{ color: 'var(--duress)', flexShrink: 0, marginTop: 2 }}>
-                <Flame size={18} />
+                {silent ? <SignalZero size={18} /> : <Flame size={18} />}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
@@ -260,12 +287,13 @@ export default function FireAdvisories({ onOpenCount }: { onOpenCount?: (n: numb
                 <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '6px 0 0', lineHeight: 1.5 }}>{a.headline}</p>
                 {history && (
                   <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '4px 0 0' }}>
-                    Night fires in this ward at this time of year, by year: {history}
+                    {silent ? 'Phones checked in per 15 minutes before it went quiet: ' : 'Night fires in this ward at this time of year, by year: '}
+                    {history}
                   </p>
                 )}
                 <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '4px 0 0', fontFamily: 'monospace' }}>
                   <MapPin size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
-                  {a.latitude.toFixed(4)}°N, {a.longitude.toFixed(4)}°E
+                  {a.latitude.toFixed(4)}°N, {a.longitude.toFixed(4)}°E{silent ? ' (the ward’s centre: no phone’s position is known)' : ''}
                 </p>
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                   <input

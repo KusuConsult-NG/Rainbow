@@ -129,6 +129,35 @@ describe('FireAdvisories', () => {
     expect(fresh.textContent).toContain('no fire baseline yet');
   });
 
+  it('shows a ward gone quiet with its counts, and says its place is the ward centre, not a phone', async () => {
+    db.setRows('intel_advisories', [
+      {
+        ...OPEN,
+        id: 'adv-q',
+        kind: 'WARD_SILENCE',
+        rule: 'SILENCE',
+        fire_cells: null,
+        headline: '4 of the usual 30 phones in GINDIRI  II (MANGU) checked in at 02:00 WAT.',
+        evidence: { usual: 30, phones_now: 4, history: [30, 29, 31, 30, 28, 30] },
+      },
+    ]);
+    db.setRows('intel_ingest_runs', [RUN_OK, { ...RUN_OK, feed: 'WARD_CHECK_INS' }]);
+    render(<FireAdvisories />);
+    const card = await screen.findByTestId('advisory');
+    expect(card.textContent).toContain('WARD GONE QUIET');
+    expect(card.textContent).toContain('30 · 29 · 31 · 30 · 28 · 30 → now 4');
+    expect(card.textContent).toContain('no phone’s position is known');
+    expect(screen.getByTestId('silence-freshness').dataset.state).toBe('LIVE');
+  });
+
+  it('says which check is not running when the quiet-ward check has never run', async () => {
+    db.setRows('intel_advisories', []);
+    render(<FireAdvisories />);
+    const empty = await screen.findByTestId('advisories-empty');
+    expect(empty.textContent).toContain('not running for quiet wards');
+    expect(empty.textContent).not.toContain('night fires or');
+  });
+
   it('lists reviewed advisories apart from the open ones', async () => {
     db.setRows('intel_advisories', [
       { ...OPEN, id: 'adv-2', status: 'ACKNOWLEDGED', reviewed_at: '2026-12-02T08:00:00Z', review_note: 'Farm burn confirmed by DPO' },
