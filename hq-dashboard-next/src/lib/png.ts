@@ -1,5 +1,7 @@
 /**
  * A minimal PNG reader: one channel of an 8-bit, non-interlaced PNG.
+ * (The 3D incident view also reads the terrain this way: elevation comes as
+ * two channels, high byte and low byte; see lib/scene-3d.ts.)
  *
  * Enough for one job: reading the burn-severity class raster that the
  * Copernicus Process API returns (lib/burn-scar.ts, DNBR_CLASS_EVALSCRIPT),
@@ -19,7 +21,7 @@ const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 4: 2, 6: 4 };
 export interface Raster {
   width: number;
   height: number;
-  /** The first channel of every pixel, row by row. */
+  /** The chosen channel (the first by default) of every pixel, row by row. */
   values: Uint8Array;
 }
 
@@ -31,7 +33,7 @@ function paeth(a: number, b: number, c: number): number {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
-export function readPngChannel(buf: Uint8Array): Raster {
+export function readPngChannel(buf: Uint8Array, channel = 0): Raster {
   if (buf.length < 8 || SIGNATURE.some((b, i) => buf[i] !== b)) throw new Error('not a PNG');
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 
@@ -61,6 +63,9 @@ export function readPngChannel(buf: Uint8Array): Raster {
     at += 12 + length;
   }
   if (!width || !height || !channels) throw new Error('PNG has no header');
+  if (!Number.isInteger(channel) || channel < 0 || channel >= channels) {
+    throw new Error(`PNG has ${channels} channel(s); channel ${channel} does not exist`);
+  }
 
   const raw = inflateSync(Buffer.concat(idat));
   const stride = width * channels;
@@ -84,7 +89,7 @@ export function readPngChannel(buf: Uint8Array): Raster {
       else if (filter !== 0) throw new Error(`unknown PNG row filter ${filter}`);
       row[x] = v & 0xff;
     }
-    for (let x = 0; x < width; x += 1) values[y * width + x] = row[x * channels];
+    for (let x = 0; x < width; x += 1) values[y * width + x] = row[x * channels + channel];
     prev = row;
   }
   return { width, height, values };
